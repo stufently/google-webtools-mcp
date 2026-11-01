@@ -16,10 +16,16 @@ import { registerGa4ReportingTools } from './tools/ga4-reporting/index.js';
 import { registerVerificationTools } from './tools/verification/index.js';
 
 export function createServer(api: GscApiClient, ga4: Ga4ApiClient, verification: VerificationApiClient): McpServer {
-  const server = new McpServer({
-    name: 'google-webtools-mcp',
-    version,
-  });
+  // The SDK caps tools/call argument size only when asked to (CVE-2026-111768).
+  // The largest legitimate input is the 50-URL batch inspection; 1000 elements
+  // leaves room for filters and metric lists while refusing a flood over --http.
+  const server = new McpServer(
+    {
+      name: 'google-webtools-mcp',
+      version,
+    },
+    { maxToolInputElements: 1000 },
+  );
 
   // GSC tools
   registerSiteTools(server, api);
