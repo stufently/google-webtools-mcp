@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- 2026-11-29: Update tsup's esbuild dependency to 0.28.2 for GHSA-g7r4-m6w7-qqqr.
+
 ### Added
 
 - The `Publish` workflow attests build provenance for the GHCR image it pushes (`actions/attest`, stored in the registry); check one with `gh attestation verify oci://ghcr.io/stufently/google-webtools-mcp:<version> --repo stufently/google-webtools-mcp`.
