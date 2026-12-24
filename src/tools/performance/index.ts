@@ -35,6 +35,7 @@ import type {
   DimensionFilterGroup,
 } from '../../api/types.js';
 import { formatErrorForMcp } from '../../errors/error-handler.js';
+import { ValidationError } from '../../errors/gsc-error.js';
 import { GENERATIVE_AI_LIMITATION, GENERATIVE_AI_NOTE, generativeAiGap, resolveScope } from './scope.js';
 
 // ---------------------------------------------------------------------------
@@ -150,7 +151,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
   // ========================================================================
   server.tool(
     'get_search_analytics',
-    'Query raw Google Search Console search analytics with explicit dates, dimensions, filters, search type, scope, row limit, and data state. Set scope to generativeAi for impressions and clicks inside AI Overviews and AI Mode. Use when the user needs a custom breakdown that the shaped reports do not offer. Call get_performance_summary for a period overview, call get_top_queries or get_top_pages for a ranking, and call compare_periods for two named date ranges.',
+    'Query raw Google Search Console search analytics with explicit dates, dimensions, filters, search type, scope, row limit, and data state. Set scope to generativeAi for impressions and clicks in generative AI features only (AI Overviews and AI Mode in web search). Use when the user needs a custom breakdown that the shaped reports do not offer. Call get_performance_summary for a period overview, call get_top_queries or get_top_pages for a ranking, and call compare_periods for two named date ranges.',
     {
       siteUrl: siteUrlSchema,
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Start date in YYYY-MM-DD format'),
@@ -363,7 +364,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
   // ========================================================================
   server.tool(
     'compare_periods',
-    'Compare Search Console clicks, impressions, CTR, and position between two explicit date ranges, optionally grouped by a dimension. Set scope to generativeAi to compare only AI Overviews and AI Mode. Use when the user names a before and an after, such as a release or a season. Call get_performance_summary when they want the latest period against the one just before it, without choosing dates.',
+    'Compare Search Console clicks, impressions, CTR, and position between two explicit date ranges, optionally grouped by a dimension. Set scope to generativeAi to compare only generative AI features (AI Overviews and AI Mode in web search). Use when the user names a before and an after, such as a release or a season. Call get_performance_summary when they want the latest period against the one just before it, without choosing dates.',
     {
       siteUrl: siteUrlSchema,
       period1StartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Period 1 start date (YYYY-MM-DD)'),
@@ -378,6 +379,11 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
     async (params) => {
       try {
         const scope = resolveScope(params);
+        if (scope && params.dimensions?.includes('date')) {
+          throw new ValidationError('compare_periods cannot group scope generativeAi by date: the days of two periods never match.', {
+            recoveryHint: 'Call get_search_analytics with dimensions ["date"] for each period, or compare by page, country or device.',
+          });
+        }
         const baseRequest = {
           siteUrl: params.siteUrl,
           searchType: params.searchType,

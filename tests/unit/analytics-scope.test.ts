@@ -189,6 +189,14 @@ describe('compare_periods with scope generativeAi', () => {
     expect((await call('compare_periods', { ...PERIODS, ...args })).text).toMatch(/Clicks/);
   });
 
+  it('rejects grouping by date, whose keys never match between periods', async () => {
+    const { text, isError } = await call('compare_periods', { ...ai, dimensions: ['date'] });
+    expect(isError).toBe(true);
+    expect(text).toContain('get_search_analytics');
+    expect(bodies).toEqual([]);
+    expect((await call('get_search_analytics', { ...DATES, scope: 'generativeAi', dimensions: ['date'] })).isError).toBe(false);
+  });
+
   it('does not compare a period that starts before the data does', async () => {
     const { text } = await call('compare_periods', { ...ai, period1StartDate: '2026-05-17' });
     expect(text).toContain('Period 1 starts before generative AI data does (2026-05-18)');

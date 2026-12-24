@@ -41,7 +41,7 @@ export function resolveScope(params: {
         : undefined;
     if (problem) {
       throw new ValidationError(`Search Console data for scope generativeAi cannot be ${problem}.`, {
-        recoveryHint: 'Use page, country, device or date with scope generativeAi, or drop the scope to see all of Search.',
+        recoveryHint: 'Use page, country or device with scope generativeAi, or drop the scope to see all of Search.',
       });
     }
   }

@@ -153,12 +153,14 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 `final`.
 
 **Видимость в ИИ-ответах Google** — `scope: "generativeAi"` в `get_search_analytics` и
-`compare_periods`. Разбивки: `page`, `country`, `device`, `date`; с `query` и `searchAppearance`
+`compare_periods`. Разбивки: `page`, `country`, `device`, а в
+`get_search_analytics` ещё `date`; с `query` и `searchAppearance`
 тул вернёт ошибку, не обращаясь к API. Фильтры (`page`, `country`, `device`)
 есть только у `get_search_analytics`: `compare_periods` параметра `filters` не принимает.
 Данные Google отдаёт с 2026-05-18. Колонок позиции и бенчмарка CTR в ответе нет:
 Google позицию не отдаёт. Долю ИИ считай от такого же вызова без `scope`, CTR вне ИИ —
-от разности (всего минус ИИ). Период без строк или с началом раньше 2026-05-18 значит
+от разности (всего минус ИИ). Это приближение: если сайт виден и в ИИ-ответе, и в обычной
+выдаче по одному запросу, в общем итоге Google считает один показ. Период без строк или с началом раньше 2026-05-18 значит
 «данных нет», а не ноль показов: `compare_periods` в этом случае сравнения не показывает.
 
 GA4: перед отчётом — `ga4_get_metadata { property_id }`, чтобы не выдумывать

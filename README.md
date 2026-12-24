@@ -78,7 +78,7 @@ and two transports — stdio (default) and stateless Streamable HTTP.
 AI features: AI Overviews and AI Mode for `searchType` `web`, generative features in
 Discover for `discover`. The data starts on 2026-05-18. The default, `"overall"`, is
 all of Search. Break it down by
-`page`, `country`, `device` or `date`:
+`page`, `country` or `device`, and in `get_search_analytics` also by `date`:
 
 ```json
 {
