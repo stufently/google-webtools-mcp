@@ -22,7 +22,7 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 | GSC ≠ GA4 | В GSC адресуемся `siteUrl`, в GA4 — `property_id` (`123456` или `properties/123456`). Это разные системы, между собой не связаны. |
 | Периоды | `period`: `last7d`, `last28d` (дефолт большинства тулов), `last3m`, `last6m`, `last12m`, `last16m`. Максимум истории — 16 месяцев (лимит API). |
 | Окна не кончаются «вчера» | Сервер сам якорит окно к последнему полному дню (пробой по `first_incomplete_date`, fallback — лаг 3 дня). Свежий край берётся только явными датами в `get_search_analytics`. |
-| `searchType` | `web` (дефолт), `image`, `video`, `news`, `discover`, `googleNews`. |
+| `searchType` | `web` (дефолт), `image`, `video`, `news`, `discover`, `googleNews`. У `discover` и `googleNews` нет ни позиции, ни запросов: инструменты по запросам и позициям сразу вернут ошибку, бери `get_performance_summary`, `get_top_pages`, `get_search_analytics`. |
 | `scope` | Только в `get_search_analytics` и `compare_periods`: `overall` (дефолт, весь поиск) или `generativeAi` (показы и клики в AI Overviews и AI Mode, для `discover` — в генеративных фичах Discover). Позиции и запросов у `generativeAi` нет, `searchType` — `web` или `discover`. |
 | Ответ тулов | Текст с блоками `Summary` / `Data` / `Recommendations` / `Limitations`, а не голый JSON. Раздел `Limitations` читай — там оговорки конкретного вызова. |
 

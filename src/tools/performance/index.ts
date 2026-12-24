@@ -20,6 +20,7 @@ import {
 } from '../schemas.js';
 import { getPreviousPeriod } from '../../utils/date-helpers.js';
 import { resolveReportingRange } from '../../api/data-freshness.js';
+import { noPositionNote, reportsPosition, requireRankedSearchType } from '../../api/position.js';
 import {
   formatNumber,
   formatPercent,
@@ -28,7 +29,6 @@ import {
 } from '../../utils/formatting.js';
 import { getExpectedCtr, analyzeCtr } from '../../analysis/ctr-benchmarks.js';
 import type {
-  SearchAnalyticsRow,
   ScopedSearchAnalyticsRequest,
   ScopedSearchAnalyticsRow,
   DimensionFilter,
@@ -56,12 +56,19 @@ function formatPositionOrMissing(position: number | undefined): string {
   return position === undefined ? 'N/A' : formatPosition(position);
 }
 
+/** The position line of the current-against-previous table. */
+function avgPositionRow(current: number | undefined, previous: number | undefined): string {
+  const change = current === undefined || previous === undefined ? 'N/A' : formatChange(current, previous);
+  return `| **Avg Position** | ${formatPositionOrMissing(current)} | ${formatPositionOrMissing(previous)} | ${change} |`;
+}
+
 /** The four totals a period-over-period comparison works on. */
 export interface PeriodTotals {
   clicks: number;
   impressions: number;
   ctr: number;
-  position: number;
+  /** Absent when Search Console reports none, as for Discover. */
+  position?: number;
 }
 
 /**
@@ -98,7 +105,6 @@ export function buildPerformanceRecommendations(
   } else {
     const clicksPctChange = pctChange(current.clicks, previous.clicks);
     const impressionsPctChange = pctChange(current.impressions, previous.impressions);
-    const positionChange = current.position - previous.position;
 
     if (clicksPctChange !== null && clicksPctChange < -10) {
       recommendations.push('Clicks have dropped significantly. Investigate whether rankings have changed or if there are indexing issues.');
@@ -108,7 +114,10 @@ export function buildPerformanceRecommendations(
     }
     // Only meaningful when the previous period actually ranked for something;
     // a previous position of 0 means "no data", not "position zero".
-    if (previous.position > 0 && positionChange > 2) {
+    if (
+      current.position !== undefined && previous.position !== undefined &&
+      previous.position > 0 && current.position - previous.position > 2
+    ) {
       recommendations.push('Average position has worsened. Review content freshness and backlink profile for your key pages.');
     }
     if (clicksPctChange !== null && clicksPctChange > 10) {
@@ -205,7 +214,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         // Determine if CTR benchmark analysis should be added
         const dims = params.dimensions ?? [];
         // Without a position there is no position column and no benchmark to judge CTR by.
-        const hasPosition = scope === undefined;
+        const hasPosition = reportsPosition({ searchType: params.searchType, scope });
         const hasCtrRelevantDim = hasPosition && (dims.includes('query') || dims.includes('page'));
 
         // Build markdown table
@@ -258,7 +267,9 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
           'Search Console is still collecting the most recent 2-3 days; dates you pass in that range return partial numbers unless you set dataState to "final", which omits them entirely.',
           scope
             ? GENERATIVE_AI_LIMITATION
-            : 'Position and CTR are averages and may not reflect individual query performance.',
+            : hasPosition
+              ? 'Position and CTR are averages and may not reflect individual query performance.'
+              : noPositionNote(params.searchType),
         ];
 
         const text = formatToolResponse(createToolResponse(table, summary, recommendations, limitations));
@@ -304,8 +315,9 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
           }),
         ]);
 
-        const current = currentResponse.rows[0] ?? { clicks: 0, impressions: 0, ctr: 0, position: 0, keys: [] };
-        const previous = previousResponse.rows[0] ?? { clicks: 0, impressions: 0, ctr: 0, position: 0, keys: [] };
+        const hasPosition = reportsPosition(params);
+        const current: PeriodTotals = currentResponse.rows[0] ?? { clicks: 0, impressions: 0, ctr: 0, position: 0, keys: [] };
+        const previous: PeriodTotals = previousResponse.rows[0] ?? { clicks: 0, impressions: 0, ctr: 0, position: 0, keys: [] };
 
         // Build comparison table
         const table = [
@@ -314,7 +326,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
           `| **Clicks** | ${formatNumber(current.clicks)} | ${formatNumber(previous.clicks)} | ${formatChange(current.clicks, previous.clicks)} |`,
           `| **Impressions** | ${formatNumber(current.impressions)} | ${formatNumber(previous.impressions)} | ${formatChange(current.impressions, previous.impressions)} |`,
           `| **CTR** | ${formatPercent(current.ctr)} | ${formatPercent(previous.ctr)} | ${formatChange(current.ctr, previous.ctr)} |`,
-          `| **Avg Position** | ${formatPosition(current.position)} | ${formatPosition(previous.position)} | ${formatChange(current.position, previous.position)} |`,
+          ...(hasPosition ? [avgPositionRow(current.position, previous.position)] : []),
           '',
           `*Current period: ${currentRange.startDate} to ${currentRange.endDate}*`,
           `*Previous period: ${previousRange.startDate} to ${previousRange.endDate}*`,
@@ -335,7 +347,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         const summary = [
           `Your site received ${formatNumber(current.clicks)} clicks from ${formatNumber(current.impressions)} impressions over the ${params.period} period.`,
           comparisonSentence,
-          `Average CTR is ${formatPercent(current.ctr)} and average position is ${formatPosition(current.position)}.`,
+          `Average CTR is ${formatPercent(current.ctr)}${hasPosition ? ` and average position is ${formatPositionOrMissing(current.position)}` : ''}.`,
         ].join(' ');
 
         const recommendations = buildPerformanceRecommendations(current, previous, baselineExists);
@@ -343,7 +355,9 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         const limitations = [
           'Totals are aggregated across all queries and pages.',
           'Windows end at the last day Search Console reports as complete (usually 2-3 days back); the newest days are excluded.',
-          'Position is an average and can be skewed by low-impression queries.',
+          hasPosition
+            ? 'Position is an average and can be skewed by low-impression queries.'
+            : noPositionNote(params.searchType),
         ];
         if (!baselineExists) {
           limitations.push(
@@ -406,7 +420,8 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         ]);
 
         const dims = params.dimensions ?? [];
-        const scopeLimitations = scope ? [GENERATIVE_AI_LIMITATION] : [];
+        const hasPosition = reportsPosition({ searchType: params.searchType, scope });
+        const scopeLimitations = scope ? [GENERATIVE_AI_LIMITATION] : hasPosition ? [] : [noPositionNote(params.searchType)];
 
         // Missing days would read as a traffic collapse or a breakthrough, so a
         // period without full generative AI data is not compared at all.
@@ -435,7 +450,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             `| **Clicks** | ${formatNumber(r1.clicks)} | ${formatNumber(r2.clicks)} | ${formatChange(r2.clicks, r1.clicks)} |`,
             `| **Impressions** | ${formatNumber(r1.impressions)} | ${formatNumber(r2.impressions)} | ${formatChange(r2.impressions, r1.impressions)} |`,
             `| **CTR** | ${formatPercent(r1.ctr)} | ${formatPercent(r2.ctr)} | ${formatChange(r2.ctr, r1.ctr)} |`,
-            ...(scope === undefined && r1.position !== undefined && r2.position !== undefined
+            ...(hasPosition && r1.position !== undefined && r2.position !== undefined
               ? [`| **Avg Position** | ${formatPosition(r1.position)} | ${formatPosition(r2.position)} | ${formatChange(r2.position, r1.position)} |`]
               : []),
             '',
@@ -548,7 +563,8 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
     readOnly,
     async (params) => {
       try {
-        const dateRange = await resolveReportingRange(api, params.siteUrl, params.period, { searchType: params.searchType });
+        const searchType = requireRankedSearchType(params.searchType);
+        const dateRange = await resolveReportingRange(api, params.siteUrl, params.period, { searchType });
 
         // Build dimension filters
         const filters: DimensionFilter[] = [];
@@ -564,7 +580,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             startDate: dateRange.startDate,
             endDate: dateRange.endDate,
             dimensions: ['query'],
-            searchType: params.searchType,
+            searchType,
             dimensionFilterGroups,
             rowLimit: params.limit,
             dataState: 'all',
@@ -573,7 +589,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             siteUrl: params.siteUrl,
             startDate: dateRange.startDate,
             endDate: dateRange.endDate,
-            searchType: params.searchType,
+            searchType,
             dimensionFilterGroups,
             dataState: 'all',
           }),
@@ -697,17 +713,20 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
           return { content: [{ type: 'text' as const, text }] };
         }
 
-        // Build table
-        const tableHeader = '| # | Page | Clicks | Impressions | CTR | Position | Expected CTR | Performance |';
-        const tableSep = '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |';
+        // Build table; without a position there is no benchmark to judge CTR by either
+        const hasPosition = reportsPosition(params);
+        const tableHeader = `| # | Page | Clicks | Impressions | CTR |${hasPosition ? ' Position | Expected CTR | Performance |' : ''}`;
+        const tableSep = `| --- | --- | ---: | ---: | ---: |${hasPosition ? ' ---: | ---: | --- |' : ''}`;
 
         const topClicksSum = rows.reduce((s, r) => s + r.clicks, 0);
 
         const tableRows = rows.map((row, i) => {
           const page = row.keys[0] ?? '';
-          const analysis = analyzeCtr(row.position, row.ctr);
+          const cells = `| ${i + 1} | ${page} | ${formatNumber(row.clicks)} | ${formatNumber(row.impressions)} | ${formatPercent(row.ctr)} |`;
+          if (!hasPosition || row.position === undefined) return cells;
 
-          return `| ${i + 1} | ${page} | ${formatNumber(row.clicks)} | ${formatNumber(row.impressions)} | ${formatPercent(row.ctr)} | ${formatPosition(row.position)} | ${formatPercent(analysis.expectedCtr)} | ${performanceEmoji(analysis.performance)} |`;
+          const analysis = analyzeCtr(row.position, row.ctr);
+          return `${cells} ${formatPosition(row.position)} | ${formatPercent(analysis.expectedCtr)} | ${performanceEmoji(analysis.performance)} |`;
         });
 
         const table = [tableHeader, tableSep, ...tableRows].join('\n');
@@ -727,18 +746,20 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         }
 
         // Find pages with good position but poor CTR
-        const goodPositionPoorCtr = rows.filter(r => r.position <= 5 && r.ctr < getExpectedCtr(r.position) * 0.5);
+        const goodPositionPoorCtr = rows.filter(r => r.position !== undefined && r.position <= 5 && r.ctr < getExpectedCtr(r.position) * 0.5);
         if (goodPositionPoorCtr.length > 0) {
           recommendations.push('Pages ranking well (top 5) but underperforming on CTR -- consider rich snippets or better meta descriptions:');
           goodPositionPoorCtr.slice(0, 3).forEach(r => {
-            recommendations.push(`  - ${r.keys[0]} (position ${formatPosition(r.position)}, CTR ${formatPercent(r.ctr)})`);
+            recommendations.push(`  - ${r.keys[0]} (position ${formatPositionOrMissing(r.position)}, CTR ${formatPercent(r.ctr)})`);
           });
         }
 
         const limitations = [
           'Windows end at the last day Search Console reports as complete (usually 2-3 days back); the newest days are excluded.',
           'Page URLs are reported as they appear in the index and may differ from canonical URLs.',
-          'CTR benchmarks are industry averages and vary by SERP features present.',
+          hasPosition
+            ? 'CTR benchmarks are industry averages and vary by SERP features present.'
+            : noPositionNote(params.searchType),
         ];
 
         const text = formatToolResponse(createToolResponse(table, summary, recommendations, limitations));
@@ -790,8 +811,9 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         const totalImpressions = rows.reduce((s, r) => s + r.impressions, 0);
 
         // Build device breakdown table
-        const tableHeader = '| Device | Clicks | % of Clicks | Impressions | % of Impressions | CTR | Avg Position |';
-        const tableSep = '| --- | ---: | ---: | ---: | ---: | ---: | ---: |';
+        const hasPosition = reportsPosition(params);
+        const tableHeader = `| Device | Clicks | % of Clicks | Impressions | % of Impressions | CTR |${hasPosition ? ' Avg Position |' : ''}`;
+        const tableSep = `| --- | ---: | ---: | ---: | ---: | ---: |${hasPosition ? ' ---: |' : ''}`;
 
         const tableRows = rows
           .sort((a, b) => b.clicks - a.clicks)
@@ -800,21 +822,21 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             const clickPct = totalClicks > 0 ? ((row.clicks / totalClicks) * 100).toFixed(1) + '%' : '0%';
             const impPct = totalImpressions > 0 ? ((row.impressions / totalImpressions) * 100).toFixed(1) + '%' : '0%';
 
-            return `| ${device} | ${formatNumber(row.clicks)} | ${clickPct} | ${formatNumber(row.impressions)} | ${impPct} | ${formatPercent(row.ctr)} | ${formatPosition(row.position)} |`;
+            return `| ${device} | ${formatNumber(row.clicks)} | ${clickPct} | ${formatNumber(row.impressions)} | ${impPct} | ${formatPercent(row.ctr)} |${hasPosition ? ` ${formatPositionOrMissing(row.position)} |` : ''}`;
           });
 
         // Totals row
         const avgCtr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
-        const avgPosition = rows.length > 0
-          ? rows.reduce((s, r) => s + r.position * r.impressions, 0) / totalImpressions
+        const avgPosition = totalImpressions > 0
+          ? rows.reduce((s, r) => s + (r.position ?? 0) * r.impressions, 0) / totalImpressions
           : 0;
 
-        tableRows.push(`| **Total** | **${formatNumber(totalClicks)}** | **100%** | **${formatNumber(totalImpressions)}** | **100%** | **${formatPercent(avgCtr)}** | **${formatPosition(avgPosition)}** |`);
+        tableRows.push(`| **Total** | **${formatNumber(totalClicks)}** | **100%** | **${formatNumber(totalImpressions)}** | **100%** | **${formatPercent(avgCtr)}** |${hasPosition ? ` **${formatPosition(avgPosition)}** |` : ''}`);
 
         const table = [tableHeader, tableSep, ...tableRows].join('\n');
 
         // Build a device map for easy access
-        const deviceMap = new Map<string, SearchAnalyticsRow>();
+        const deviceMap = new Map<string, ScopedSearchAnalyticsRow>();
         for (const row of rows) {
           deviceMap.set((row.keys[0] ?? '').toUpperCase(), row);
         }
@@ -839,7 +861,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             );
           }
 
-          if (mobile.position > desktop.position + 3) {
+          if (mobile.position !== undefined && desktop.position !== undefined && mobile.position > desktop.position + 3) {
             recommendations.push(
               `Mobile rankings (avg position ${formatPosition(mobile.position)}) are notably worse than desktop (${formatPosition(desktop.position)}). ` +
               'Google uses mobile-first indexing -- ensure mobile page experience is optimized.',
@@ -865,7 +887,9 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         const limitations = [
           'Windows end at the last day Search Console reports as complete (usually 2-3 days back); the newest days are excluded.',
           'Device categorization is determined by Google and may not perfectly match your analytics tool.',
-          'Position is averaged across all queries per device and may not reflect individual query performance.',
+          hasPosition
+            ? 'Position is averaged across all queries per device and may not reflect individual query performance.'
+            : noPositionNote(params.searchType),
         ];
 
         const text = formatToolResponse(createToolResponse(table, summary, recommendations, limitations));

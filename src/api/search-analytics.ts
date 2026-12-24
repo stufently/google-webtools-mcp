@@ -10,6 +10,7 @@ import type { CacheManager } from '../cache/cache-manager.js';
 import { CACHE_TTL } from '../cache/cache-manager.js';
 import { buildAnalyticsKey } from '../cache/cache-keys.js';
 import type { RateLimiter } from '../utils/rate-limiter.js';
+import { reportsPosition } from './position.js';
 import { handleApiError } from '../errors/error-handler.js';
 import { isDateFresh } from '../utils/date-helpers.js';
 import type {
@@ -37,17 +38,17 @@ type QueryBody = webmasters_v3.Schema$SearchAnalyticsQueryRequest & { scope?: st
  */
 async function executeSingleQuery(
   client: webmasters_v3.Webmasters,
-  request: ScopedSearchAnalyticsRequest,
-  rateLimiter: RateLimiter,
-): Promise<ScopedSearchAnalyticsResponse>;
-async function executeSingleQuery(
-  client: webmasters_v3.Webmasters,
   request: SearchAnalyticsRequest,
   rateLimiter: RateLimiter,
 ): Promise<SearchAnalyticsResponse>;
 async function executeSingleQuery(
   client: webmasters_v3.Webmasters,
-  request: SearchAnalyticsRequest | ScopedSearchAnalyticsRequest,
+  request: ScopedSearchAnalyticsRequest,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse>;
+async function executeSingleQuery(
+  client: webmasters_v3.Webmasters,
+  request: ScopedSearchAnalyticsRequest,
   rateLimiter: RateLimiter,
 ): Promise<ScopedSearchAnalyticsResponse> {
   await rateLimiter.acquire();
@@ -70,9 +71,9 @@ async function executeSingleQuery(
 
   const data = response.data;
 
-  // The generative AI scope has no position. It stays absent rather than
-  // becoming 0, which would read as "ranked at position 0".
-  const missingPosition = requestBody.scope === 'generativeAi' ? {} : { position: 0 };
+  // Generative AI results, Discover and Google News have no position. It stays
+  // absent rather than becoming 0, which would read as "ranked at position 0".
+  const missingPosition = reportsPosition(requestBody) ? { position: 0 } : {};
   const rows: ScopedSearchAnalyticsRow[] = (data.rows ?? []).map((row) => ({
     keys: row.keys ?? [],
     clicks: row.clicks ?? 0,
@@ -101,8 +102,10 @@ function extractMetadata(
   const raw = (data as { metadata?: unknown } | null)?.metadata;
   if (raw === null || typeof raw !== 'object') return undefined;
 
-  const { first_incomplete_date: date, first_incomplete_hour: hour } =
-    raw as Record<string, unknown>;
+  // The live API answers in camelCase, its reference documents snake_case.
+  const fields = raw as Record<string, unknown>;
+  const date = fields['firstIncompleteDate'] ?? fields['first_incomplete_date'];
+  const hour = fields['firstIncompleteHour'] ?? fields['first_incomplete_hour'];
 
   const metadata: SearchAnalyticsMetadata = {};
   if (typeof date === 'string') metadata.first_incomplete_date = date;
@@ -137,19 +140,19 @@ function chooseTtl(request: { endDate: string }): number {
  */
 export async function querySearchAnalytics(
   client: webmasters_v3.Webmasters,
-  request: ScopedSearchAnalyticsRequest,
-  cache: CacheManager,
-  rateLimiter: RateLimiter,
-): Promise<ScopedSearchAnalyticsResponse>;
-export async function querySearchAnalytics(
-  client: webmasters_v3.Webmasters,
   request: SearchAnalyticsRequest,
   cache: CacheManager,
   rateLimiter: RateLimiter,
 ): Promise<SearchAnalyticsResponse>;
 export async function querySearchAnalytics(
   client: webmasters_v3.Webmasters,
-  request: SearchAnalyticsRequest | ScopedSearchAnalyticsRequest,
+  request: ScopedSearchAnalyticsRequest,
+  cache: CacheManager,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse>;
+export async function querySearchAnalytics(
+  client: webmasters_v3.Webmasters,
+  request: ScopedSearchAnalyticsRequest,
   cache: CacheManager,
   rateLimiter: RateLimiter,
 ): Promise<ScopedSearchAnalyticsResponse> {
@@ -169,7 +172,7 @@ export async function querySearchAnalytics(
     if (desiredLimit <= API_MAX_ROW_LIMIT) {
       const result = await executeSingleQuery(
         client,
-        { ...request, scope: request.scope, rowLimit: desiredLimit },
+        { ...request, rowLimit: desiredLimit },
         rateLimiter,
       );
       cache.set(cacheKey, result, chooseTtl(request));
@@ -187,7 +190,7 @@ export async function querySearchAnalytics(
 
       const page = await executeSingleQuery(
         client,
-        { ...request, scope: request.scope, rowLimit: pageSize, startRow },
+        { ...request, rowLimit: pageSize, startRow },
         rateLimiter,
       );
 

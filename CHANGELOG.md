@@ -13,6 +13,11 @@ All notable changes to this project are documented here.
 - `get_search_analytics` and `compare_periods` take `scope`: `overall` (default, unchanged) or `generativeAi` for impressions and clicks in generative AI features (AI Overviews and AI Mode in web search). Google reports no position for that scope, so the position and CTR benchmark columns are left out instead of showing 0. Grouping or filtering by `query` or `searchAppearance`, and search types other than `web` and `discover`, return an explanatory error before the API is called, as does grouping `compare_periods` by `date` with this scope. `compare_periods` shows no comparison when a period has no generative AI data or starts before 2026-05-18, the first day Google has it.
 - The `Publish` workflow attests build provenance for the GHCR image it pushes (`actions/attest`, stored in the registry); check one with `gh attestation verify oci://ghcr.io/stufently/google-webtools-mcp:<version> --repo stufently/google-webtools-mcp`.
 
+### Fixed
+
+- Named periods such as `last28d` end on the last complete day Search Console reports. The live API spells the field `firstIncompleteDate` while only the documented `first_incomplete_date` was read, so every window fell back to an assumed three-day lag and could end a day early. Both spellings are accepted.
+- Discover and Google News have no position in Search Console, and it no longer shows as 0. The position and CTR benchmark columns are left out, `seo_health_check` grades only traffic and sitemaps for them, and tools built on queries or positions (`get_top_queries`, `find_*`, `analyze_query_landscape`) return an explanatory error before the API is called.
+
 ## [1.2.2] - 2026-10-14
 
 ### Added

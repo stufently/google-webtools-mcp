@@ -1,10 +1,17 @@
+/** Search types whose rows carry an average position and can be grouped by query. */
+export type RankedSearchType = 'web' | 'image' | 'video' | 'news';
+
+/** Every search type. Discover and Google News have neither a position nor queries. */
+export type SearchType = RankedSearchType | 'discover' | 'googleNews';
+
 // SearchAnalyticsRequest - matches Google's searchanalytics.query API
 export interface SearchAnalyticsRequest {
   siteUrl: string;
   startDate: string; // YYYY-MM-DD
   endDate: string;
   dimensions?: ('date' | 'query' | 'page' | 'country' | 'device' | 'searchAppearance')[];
-  searchType?: 'web' | 'image' | 'video' | 'news' | 'discover' | 'googleNews';
+  /** The other search types go through {@link ScopedSearchAnalyticsRequest}: their rows lack a position. */
+  searchType?: RankedSearchType;
   dimensionFilterGroups?: DimensionFilterGroup[];
   rowLimit?: number; // max 25000
   startRow?: number;
@@ -20,9 +27,13 @@ export interface SearchAnalyticsRequest {
  */
 export type SearchAnalyticsScope = 'generativeAi';
 
-/** A request whose scope is decided by the caller; `undefined` means all of Search. */
-export type ScopedSearchAnalyticsRequest = Omit<SearchAnalyticsRequest, 'scope'> & {
-  scope: SearchAnalyticsScope | undefined;
+/**
+ * A request for any search type and scope, some of which have no position.
+ * `scope: undefined` means all of Search.
+ */
+export type ScopedSearchAnalyticsRequest = Omit<SearchAnalyticsRequest, 'scope' | 'searchType'> & {
+  searchType?: SearchType;
+  scope?: SearchAnalyticsScope | undefined;
 };
 
 export interface DimensionFilterGroup {
@@ -47,6 +58,10 @@ export interface SearchAnalyticsRow {
 /**
  * Freshness metadata the API attaches to a response.
  *
+ * The live API spells the fields `firstIncompleteDate` and `firstIncompleteHour`,
+ * its reference `first_incomplete_date` and `first_incomplete_hour`; both are
+ * read, and kept here under the documented names.
+ *
  * `first_incomplete_date` is populated only when the request asked for
  * `dataState: "all"` and grouped by date; it names the first day that is still
  * being collected, so the day before it is the last complete one.
@@ -63,7 +78,7 @@ export interface SearchAnalyticsResponse {
   metadata?: SearchAnalyticsMetadata;
 }
 
-/** A row that may lack `position`: the API reports none for generative AI results. */
+/** A row that may lack `position`: the API reports none for generative AI results, Discover and Google News. */
 export type ScopedSearchAnalyticsRow = Omit<SearchAnalyticsRow, 'position'> & { position?: number };
 
 export type ScopedSearchAnalyticsResponse = Omit<SearchAnalyticsResponse, 'rows'> & {

@@ -7,7 +7,7 @@
  * days" is a guess that is wrong part of the time.
  *
  * The API can be asked instead. A query with `dataState: "all"` grouped by
- * date comes back with `metadata.first_incomplete_date` — the first day still
+ * date comes back with `metadata.firstIncompleteDate` — the first day still
  * being collected — so the day before it is the last complete one. That is the
  * boundary the reporting windows are anchored to.
  *
@@ -29,7 +29,7 @@ import {
   type DatePeriod,
   type DateRange,
 } from '../utils/date-helpers.js';
-import type { SearchAnalyticsRequest, SearchAnalyticsResponse } from './types.js';
+import type { ScopedSearchAnalyticsRequest, ScopedSearchAnalyticsResponse, SearchType } from './types.js';
 
 /**
  * How far back the probe window reaches.
@@ -44,7 +44,7 @@ export const FRESHNESS_PROBE_WINDOW_DAYS = 14;
  * a stub and so `api/client.ts` is free to import from here without a cycle.
  */
 export interface SearchAnalyticsQuerier {
-  querySearchAnalytics(request: SearchAnalyticsRequest): Promise<SearchAnalyticsResponse>;
+  querySearchAnalytics(request: ScopedSearchAnalyticsRequest): Promise<ScopedSearchAnalyticsResponse>;
 }
 
 export interface LatestCompleteDate {
@@ -69,7 +69,7 @@ export interface ResolveOptions {
    * advance in lockstep across types, so the boundary is resolved for the same
    * type the data will be read with.
    */
-  searchType?: SearchAnalyticsRequest['searchType'];
+  searchType?: SearchType | undefined;
 }
 
 /**
@@ -102,7 +102,7 @@ export async function resolveLatestCompleteDate(
       endDate: formatDate(today),
       dimensions: ['date'],
       // "all" plus a date grouping is exactly the combination the API answers
-      // with first_incomplete_date; under "final" it says nothing.
+      // with the first incomplete date; under "final" it says nothing.
       dataState: 'all',
       rowLimit: FRESHNESS_PROBE_WINDOW_DAYS + 1,
       ...(options.searchType !== undefined ? { searchType: options.searchType } : {}),

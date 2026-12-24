@@ -10,7 +10,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { readOnly } from '../annotations.js';
 import { z } from 'zod';
 import { GscApiClient } from '../../api/client.js';
-import type { SearchAnalyticsRow, SearchAnalyticsRequest } from '../../api/types.js';
+import type { RankedSearchType, SearchAnalyticsRow, SearchAnalyticsRequest } from '../../api/types.js';
+import { requireRankedSearchType } from '../../api/position.js';
 import { getExpectedCtr, analyzeCtr } from '../../analysis/ctr-benchmarks.js';
 import { classifyQuickWins, sumAdditionalClicks } from '../../analysis/quick-wins.js';
 import { detectTrend, type TrendPoint } from '../../analysis/trend-detector.js';
@@ -115,11 +116,9 @@ async function resolveDateRange(
   api: GscApiClient,
   siteUrl: string,
   period: DatePeriod,
-  searchType?: string,
+  searchType: RankedSearchType,
 ): Promise<DateRange> {
-  return resolveReportingRange(api, siteUrl, period, {
-    searchType: searchType as SearchAnalyticsRequest['searchType'],
-  });
+  return resolveReportingRange(api, siteUrl, period, { searchType });
 }
 
 /**
@@ -130,10 +129,10 @@ function buildRequest(opts: {
   startDate: string;
   endDate: string;
   dimensions: SearchAnalyticsRequest['dimensions'];
-  searchType?: string;
+  searchType: RankedSearchType;
   rowLimit?: number;
 }): SearchAnalyticsRequest {
-  const req: SearchAnalyticsRequest = {
+  return {
     siteUrl: opts.siteUrl,
     startDate: opts.startDate,
     endDate: opts.endDate,
@@ -143,11 +142,8 @@ function buildRequest(opts: {
     // the last complete day, so asking for fresh data would only invite
     // partial rows if that default ever changes.
     dataState: 'final',
+    searchType: opts.searchType,
   };
-  if (opts.searchType) {
-    req.searchType = opts.searchType as SearchAnalyticsRequest['searchType'];
-  }
-  return req;
 }
 
 /**
@@ -279,8 +275,9 @@ export function registerOpportunityTools(server: McpServer, api: GscApiClient): 
       minImpressions: z.number().min(0).default(100).describe('Minimum impressions to consider a query'),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minImpressions }) => {
+    async ({ siteUrl, period, searchType: requestedType, minImpressions }) => {
       try {
+        const searchType = requireRankedSearchType(requestedType);
         const dateRange = await resolveDateRange(api, siteUrl, period as DatePeriod, searchType);
         const request = buildRequest({
           siteUrl,
@@ -420,8 +417,9 @@ export function registerOpportunityTools(server: McpServer, api: GscApiClient): 
       minClicksInPrevious: z.number().min(0).default(10).describe('Minimum clicks in the previous period to consider a page or query'),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minClicksInPrevious }) => {
+    async ({ siteUrl, period, searchType: requestedType, minClicksInPrevious }) => {
       try {
+        const searchType = requireRankedSearchType(requestedType);
         const currentRange = await resolveDateRange(api, siteUrl, period as DatePeriod, searchType);
         const previousRange = getPreviousPeriod(currentRange.startDate, currentRange.endDate);
 
@@ -641,8 +639,9 @@ export function registerOpportunityTools(server: McpServer, api: GscApiClient): 
       minImpressions: z.number().min(0).default(50).describe('Minimum impressions to include a page'),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minImpressions }) => {
+    async ({ siteUrl, period, searchType: requestedType, minImpressions }) => {
       try {
+        const searchType = requireRankedSearchType(requestedType);
         const dateRange = await resolveDateRange(api, siteUrl, period as DatePeriod, searchType);
         const request = buildRequest({
           siteUrl,
@@ -829,8 +828,9 @@ export function registerOpportunityTools(server: McpServer, api: GscApiClient): 
       minImpressions: z.number().min(0).default(20).describe('Minimum impressions to consider a query'),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minImpressions }) => {
+    async ({ siteUrl, period, searchType: requestedType, minImpressions }) => {
       try {
+        const searchType = requireRankedSearchType(requestedType);
         const currentRange = await resolveDateRange(api, siteUrl, period as DatePeriod, searchType);
         const previousRange = getPreviousPeriod(currentRange.startDate, currentRange.endDate);
 
@@ -1129,8 +1129,9 @@ export function registerOpportunityTools(server: McpServer, api: GscApiClient): 
       minImpressions: z.number().min(0).default(10).describe('Minimum impressions to consider a query'),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minImpressions }) => {
+    async ({ siteUrl, period, searchType: requestedType, minImpressions }) => {
       try {
+        const searchType = requireRankedSearchType(requestedType);
         const dateRange = await resolveDateRange(api, siteUrl, period as DatePeriod, searchType);
         const request = buildRequest({
           siteUrl,

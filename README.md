@@ -516,11 +516,16 @@ The bundled `docker-compose.yml` mounts `./credentials` read-only and keeps the 
 - **Search Console data lag.** Search analytics data is typically 2–3 days
   behind, and the lag drifts. Every named period (`last7d`, `last28d`, …) is
   therefore anchored to the last day the API reports as complete — read from
-  the `first_incomplete_date` the API returns for a `dataState: "all"` query
+  the `firstIncompleteDate` the API returns for a `dataState: "all"` query
   grouped by date — rather than to yesterday, so the newest
   days are excluded on purpose and period-over-period comparisons are not
   distorted by a half-collected tail. `get_search_analytics` still takes an
   explicit `dataState` and explicit dates when you want the fresh edge.
+- **No position for Discover and Google News.** With `searchType` `discover` or
+  `googleNews` the API returns neither a position nor queries. The position and CTR
+  benchmark columns are left out rather than shown as 0, `seo_health_check` grades
+  only traffic and sitemaps, and tools built on queries or positions return an
+  error without calling the API.
 - **16 months of history, maximum.** That is a Search Console API limit, not a
   server limit.
 - **Row sampling and caps.** Search analytics is capped at 25,000 rows per

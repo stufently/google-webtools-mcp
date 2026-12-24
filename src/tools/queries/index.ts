@@ -25,6 +25,7 @@ import {
   type CompetingPage,
 } from '../../analysis/cannibalization.js';
 import { getPreviousPeriod } from '../../utils/date-helpers.js';
+import { requireRankedSearchType } from '../../api/position.js';
 import { resolveReportingRange } from '../../api/data-freshness.js';
 import {
   formatNumber,
@@ -159,16 +160,17 @@ export function registerQueryTools(server: McpServer, api: GscApiClient): void {
         .describe('Minimum impressions for a query to be included'),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minImpressions }) => {
+    async ({ siteUrl, period, searchType: requestedType, minImpressions }) => {
       try {
-        const { startDate, endDate } = await resolveReportingRange(api, siteUrl, period, { searchType: searchType ?? 'web' });
+        const searchType = requireRankedSearchType(requestedType);
+        const { startDate, endDate } = await resolveReportingRange(api, siteUrl, period, { searchType });
 
         const response = await api.querySearchAnalytics({
           siteUrl,
           startDate,
           endDate,
           dimensions: ['query'],
-          searchType: searchType ?? 'web',
+          searchType,
           rowLimit: 5000,
         });
 
@@ -377,15 +379,14 @@ export function registerQueryTools(server: McpServer, api: GscApiClient): void {
         .describe('Minimum impressions in the current period to be included'),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minImpressions }) => {
+    async ({ siteUrl, period, searchType: requestedType, minImpressions }) => {
       try {
-        const currentRange = await resolveReportingRange(api, siteUrl, period, { searchType: searchType ?? 'web' });
+        const searchType = requireRankedSearchType(requestedType);
+        const currentRange = await resolveReportingRange(api, siteUrl, period, { searchType });
         const previousRange = getPreviousPeriod(
           currentRange.startDate,
           currentRange.endDate,
         );
-
-        const st = searchType ?? 'web';
 
         // Fetch both periods concurrently
         const [currentRes, previousRes] = await Promise.all([
@@ -394,7 +395,7 @@ export function registerQueryTools(server: McpServer, api: GscApiClient): void {
             startDate: currentRange.startDate,
             endDate: currentRange.endDate,
             dimensions: ['query'],
-            searchType: st,
+            searchType,
             rowLimit: 5000,
           }),
           api.querySearchAnalytics({
@@ -402,7 +403,7 @@ export function registerQueryTools(server: McpServer, api: GscApiClient): void {
             startDate: previousRange.startDate,
             endDate: previousRange.endDate,
             dimensions: ['query'],
-            searchType: st,
+            searchType,
             rowLimit: 5000,
           }),
         ]);
@@ -614,16 +615,17 @@ export function registerQueryTools(server: McpServer, api: GscApiClient): void {
         ),
     },
     readOnly,
-    async ({ siteUrl, period, searchType, minImpressions, minPageImpressions }) => {
+    async ({ siteUrl, period, searchType: requestedType, minImpressions, minPageImpressions }) => {
       try {
-        const { startDate, endDate } = await resolveReportingRange(api, siteUrl, period, { searchType: searchType ?? 'web' });
+        const searchType = requireRankedSearchType(requestedType);
+        const { startDate, endDate } = await resolveReportingRange(api, siteUrl, period, { searchType });
 
         const response = await api.querySearchAnalytics({
           siteUrl,
           startDate,
           endDate,
           dimensions: ['query', 'page'],
-          searchType: searchType ?? 'web',
+          searchType,
           rowLimit: 10000,
         });
 

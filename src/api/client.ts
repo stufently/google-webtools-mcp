@@ -63,17 +63,17 @@ export class GscApiClient {
    * Query search analytics with automatic pagination when `rowLimit` > 25 000.
    */
   async querySearchAnalytics(
-    request: ScopedSearchAnalyticsRequest,
-  ): Promise<ScopedSearchAnalyticsResponse>;
-  async querySearchAnalytics(
     request: SearchAnalyticsRequest,
   ): Promise<SearchAnalyticsResponse>;
   async querySearchAnalytics(
-    request: SearchAnalyticsRequest | ScopedSearchAnalyticsRequest,
+    request: ScopedSearchAnalyticsRequest,
+  ): Promise<ScopedSearchAnalyticsResponse>;
+  async querySearchAnalytics(
+    request: ScopedSearchAnalyticsRequest,
   ): Promise<ScopedSearchAnalyticsResponse> {
     return querySearchAnalytics(
       this.webmasters,
-      { ...request, scope: request.scope },
+      request,
       this.cache,
       this.rateLimiter,
     );

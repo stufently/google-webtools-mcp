@@ -17,7 +17,7 @@ export const periodSchema = z.enum([
 
 export const searchTypeSchema = z.enum([
   'web', 'image', 'video', 'news', 'discover', 'googleNews',
-]).default('web').describe('Search type to analyze');
+]).default('web').describe('Search type to analyze. Search Console reports no position and no queries for discover and googleNews');
 
 export const scopeSchema = z.enum(['overall', 'generativeAi']).describe(
   '"overall" = all of Google Search, "generativeAi" = only impressions and clicks in generative AI features (AI Overviews and AI Mode for searchType "web"; also works with "discover"); data starts on 2026-05-18, has no position, and cannot be grouped or filtered by query or searchAppearance'

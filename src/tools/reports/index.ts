@@ -13,8 +13,10 @@ import { readOnly } from '../annotations.js';
 import { z } from 'zod';
 import { GscApiClient } from '../../api/client.js';
 import type {
+  ScopedSearchAnalyticsRow,
   SearchAnalyticsRow,
   SearchAnalyticsRequest,
+  SearchType,
   SitemapInfo,
 } from '../../api/types.js';
 import { siteUrlSchema, searchTypeSchema } from '../schemas.js';
@@ -33,6 +35,7 @@ import {
 
 // Utility modules
 import { getPreviousPeriod, formatDate, daysBetween } from '../../utils/date-helpers.js';
+import { noPositionNote, reportsPosition, requireRankedSearchType } from '../../api/position.js';
 import { resolveReportingRange } from '../../api/data-freshness.js';
 import { formatNumber, formatPercent, formatPosition, formatChange } from '../../utils/formatting.js';
 
@@ -40,19 +43,18 @@ import { formatNumber, formatPercent, formatPosition, formatChange } from '../..
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-type SearchType = 'web' | 'image' | 'video' | 'news' | 'discover' | 'googleNews';
-
 interface PerformanceTotals {
   clicks: number;
   impressions: number;
   ctr: number;
+  /** Meaningless, and not to be shown, for search types that report no position. */
   position: number;
 }
 
 /**
  * Aggregate rows into performance totals.
  */
-function aggregateRows(rows: SearchAnalyticsRow[]): PerformanceTotals {
+function aggregateRows(rows: ScopedSearchAnalyticsRow[]): PerformanceTotals {
   if (rows.length === 0) {
     return { clicks: 0, impressions: 0, ctr: 0, position: 0 };
   }
@@ -62,7 +64,7 @@ function aggregateRows(rows: SearchAnalyticsRow[]): PerformanceTotals {
   const ctr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
 
   // Weighted average position by impressions
-  const weightedPosition = rows.reduce((sum, r) => sum + r.position * r.impressions, 0);
+  const weightedPosition = rows.reduce((sum, r) => sum + (r.position ?? 0) * r.impressions, 0);
   const position = totalImpressions > 0 ? weightedPosition / totalImpressions : 0;
 
   return { clicks: totalClicks, impressions: totalImpressions, ctr, position };
@@ -90,14 +92,14 @@ async function safeSection<T>(
 /**
  * Build a search analytics request for a given date range.
  */
-function buildRequest(
+function buildRequest<T extends SearchType>(
   siteUrl: string,
   startDate: string,
   endDate: string,
-  searchType: SearchType,
+  searchType: T,
   dimensions: SearchAnalyticsRequest['dimensions'] = [],
   rowLimit: number = 1000,
-): SearchAnalyticsRequest {
+): Omit<SearchAnalyticsRequest, 'searchType'> & { searchType: T } {
   return {
     siteUrl,
     startDate,
@@ -143,8 +145,10 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
     readOnly,
     async ({ siteUrl, searchType }) => {
       try {
-        const type = (searchType ?? 'web') as SearchType;
+        const type: SearchType = searchType ?? 'web';
         const sections: string[] = [];
+
+        const hasPosition = reportsPosition({ searchType: type });
 
         // Date ranges
         const currentRange = await resolveReportingRange(api, siteUrl, 'last7d', { searchType: type });
@@ -181,7 +185,7 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
           sections.push(`| **Clicks** | ${formatNumber(current.clicks)} | ${formatNumber(previous.clicks)} | ${formatChange(current.clicks, previous.clicks)} |`);
           sections.push(`| **Impressions** | ${formatNumber(current.impressions)} | ${formatNumber(previous.impressions)} | ${formatChange(current.impressions, previous.impressions)} |`);
           sections.push(`| **CTR** | ${formatPercent(current.ctr)} | ${formatPercent(previous.ctr)} | ${formatChange(current.ctr, previous.ctr)} |`);
-          sections.push(`| **Avg Position** | ${formatPosition(current.position)} | ${formatPosition(previous.position)} | ${formatChange(previous.position, current.position)} |`);
+          if (hasPosition) sections.push(`| **Avg Position** | ${formatPosition(current.position)} | ${formatPosition(previous.position)} | ${formatChange(previous.position, current.position)} |`);
           sections.push('');
         } else {
           sections.push(`## Performance vs Last Week`);
@@ -191,12 +195,13 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
 
         // ── Fetch query-level data for growers / decliners ──────────────
         const queryDataResult = await safeSection('Query Analysis', async () => {
+          const ranked = requireRankedSearchType(type);
           const [currentQueryRes, previousQueryRes] = await Promise.all([
             api.querySearchAnalytics(buildRequest(
-              siteUrl, currentRange.startDate, currentRange.endDate, type, ['query'], 5000,
+              siteUrl, currentRange.startDate, currentRange.endDate, ranked, ['query'], 5000,
             )),
             api.querySearchAnalytics(buildRequest(
-              siteUrl, previousRange.startDate, previousRange.endDate, type, ['query'], 5000,
+              siteUrl, previousRange.startDate, previousRange.endDate, ranked, ['query'], 5000,
             )),
           ]);
 
@@ -309,13 +314,14 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
 
         // ── Section 4: Quick Wins ───────────────────────────────────────
         const quickWinsResult = await safeSection('Quick Wins', async () => {
+          const ranked = requireRankedSearchType(type);
           // Use current period query data if available, otherwise fetch fresh
           let queryRows: SearchAnalyticsRow[];
           if (queryDataResult.ok) {
             queryRows = queryDataResult.data.currentQueryRows;
           } else {
             const res = await api.querySearchAnalytics(buildRequest(
-              siteUrl, currentRange.startDate, currentRange.endDate, type, ['query'], 5000,
+              siteUrl, currentRange.startDate, currentRange.endDate, ranked, ['query'], 5000,
             ));
             queryRows = res.rows;
           }
@@ -497,7 +503,9 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             `Impressions were ${impressionDirection} at ${formatNumber(current.impressions)} (${formatChange(current.impressions, previous.impressions)}).`,
           );
 
-          if (current.position < previous.position) {
+          if (!hasPosition) {
+            summaryParts.push(noPositionNote(type));
+          } else if (current.position < previous.position) {
             summaryParts.push(`Average position improved to ${formatPosition(current.position)}.`);
           } else if (current.position > previous.position) {
             summaryParts.push(`Average position slipped to ${formatPosition(current.position)}.`);
@@ -530,10 +538,11 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
 
         // ── Section 7: Prioritized Recommendations ──────────────────────
         const recsResult = await safeSection('Recommendations', async () => {
+          const ranked = requireRankedSearchType(type);
           // The engine reasons about query+page pairs, so fetch them for the
           // current week rather than reusing the query-only rows above.
           const res = await api.querySearchAnalytics(buildRequest(
-            siteUrl, currentRange.startDate, currentRange.endDate, type,
+            siteUrl, currentRange.startDate, currentRange.endDate, ranked,
             [...RECOMMENDATION_DIMENSIONS], RECOMMENDATION_ROW_LIMIT,
           ));
           return buildReportRecommendations(res.rows);
@@ -592,8 +601,10 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
     readOnly,
     async ({ siteUrl, searchType }) => {
       try {
-        const type = (searchType ?? 'web') as SearchType;
+        const type: SearchType = searchType ?? 'web';
         const sections: string[] = [];
+        // CTR efficiency and position distribution need queries and positions.
+        const hasPosition = reportsPosition({ searchType: type });
         const issues: Array<{ severity: 'critical' | 'high' | 'medium' | 'low'; message: string }> = [];
 
         const dateRange28d = await resolveReportingRange(api, siteUrl, 'last28d', { searchType: type });
@@ -653,8 +664,9 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
         // ── Score 2: CTR Efficiency (0-100, weight: 25%) ────────────────
         let ctrScore = 50; // default
         const ctrResult = await safeSection('CTR Efficiency', async () => {
+          const ranked = requireRankedSearchType(type);
           const res = await api.querySearchAnalytics(buildRequest(
-            siteUrl, dateRange28d.startDate, dateRange28d.endDate, type, ['query'], 100,
+            siteUrl, dateRange28d.startDate, dateRange28d.endDate, ranked, ['query'], 100,
           ));
           return res.rows;
         });
@@ -689,7 +701,7 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
               });
             }
           }
-        } else {
+        } else if (hasPosition) {
           issues.push({
             severity: 'medium',
             message: 'Could not analyze CTR efficiency. Ensure query data is available.',
@@ -699,8 +711,9 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
         // ── Score 3: Position Distribution (0-100, weight: 25%) ─────────
         let positionScore = 50; // default
         const positionResult = await safeSection('Position Distribution', async () => {
+          const ranked = requireRankedSearchType(type);
           const res = await api.querySearchAnalytics(buildRequest(
-            siteUrl, dateRange28d.startDate, dateRange28d.endDate, type, ['query'], 5000,
+            siteUrl, dateRange28d.startDate, dateRange28d.endDate, ranked, ['query'], 5000,
           ));
           return res.rows;
         });
@@ -732,7 +745,7 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
               });
             }
           }
-        } else {
+        } else if (hasPosition) {
           issues.push({
             severity: 'medium',
             message: 'Could not analyze position distribution. Ensure query data is available.',
@@ -813,11 +826,11 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
         }
 
         // ── Overall Grade Calculation ───────────────────────────────────
+        // Without positions the other two keep their 30:20 ratio as 60% and 40%.
         const overallScore = Math.round(
-          trafficScore * 0.30 +
-          ctrScore * 0.25 +
-          positionScore * 0.25 +
-          sitemapScore * 0.20,
+          hasPosition
+            ? trafficScore * 0.30 + ctrScore * 0.25 + positionScore * 0.25 + sitemapScore * 0.20
+            : trafficScore * 0.60 + sitemapScore * 0.40,
         );
 
         const grade =
@@ -872,10 +885,12 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
           return `${score} ✗`;
         };
 
-        sections.push(`| **Traffic Trend** | ${scoreIndicator(trafficScore)} | 30% | ${scoreStatus(trafficScore)} |`);
-        sections.push(`| **CTR Efficiency** | ${scoreIndicator(ctrScore)} | 25% | ${scoreStatus(ctrScore)} |`);
-        sections.push(`| **Position Distribution** | ${scoreIndicator(positionScore)} | 25% | ${scoreStatus(positionScore)} |`);
-        sections.push(`| **Sitemap Health** | ${scoreIndicator(sitemapScore)} | 20% | ${scoreStatus(sitemapScore)} |`);
+        sections.push(`| **Traffic Trend** | ${scoreIndicator(trafficScore)} | ${hasPosition ? '30%' : '60%'} | ${scoreStatus(trafficScore)} |`);
+        if (hasPosition) {
+          sections.push(`| **CTR Efficiency** | ${scoreIndicator(ctrScore)} | 25% | ${scoreStatus(ctrScore)} |`);
+          sections.push(`| **Position Distribution** | ${scoreIndicator(positionScore)} | 25% | ${scoreStatus(positionScore)} |`);
+        }
+        sections.push(`| **Sitemap Health** | ${scoreIndicator(sitemapScore)} | ${hasPosition ? '20%' : '40%'} | ${scoreStatus(sitemapScore)} |`);
         sections.push('');
 
         // ── Detailed Findings ───────────────────────────────────────────
@@ -901,7 +916,7 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
         sections.push('');
 
         // CTR Efficiency details
-        sections.push(`#### CTR Efficiency (Score: ${ctrScore}/100)`);
+        sections.push(`#### CTR Efficiency (${hasPosition ? `Score: ${ctrScore}/100` : 'not scored'})`);
         if (ctrResult.ok && ctrResult.data.length > 0) {
           const rows = ctrResult.data;
           const analyses = rows.map((r) => analyzeCtr(r.position, r.ctr));
@@ -939,7 +954,7 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
         sections.push('');
 
         // Position Distribution details
-        sections.push(`#### Position Distribution (Score: ${positionScore}/100)`);
+        sections.push(`#### Position Distribution (${hasPosition ? `Score: ${positionScore}/100` : 'not scored'})`);
         if (positionResult.ok && positionResult.data.length > 0) {
           const allRows = positionResult.data;
           const total = allRows.length;
@@ -1009,8 +1024,9 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
 
         // ── Prioritized Recommendations ─────────────────────────────────
         const recsResult = await safeSection('Recommendations', async () => {
+          const ranked = requireRankedSearchType(type);
           const res = await api.querySearchAnalytics(buildRequest(
-            siteUrl, dateRange28d.startDate, dateRange28d.endDate, type,
+            siteUrl, dateRange28d.startDate, dateRange28d.endDate, ranked,
             [...RECOMMENDATION_DIMENSIONS], RECOMMENDATION_ROW_LIMIT,
           ));
           return buildReportRecommendations(res.rows);
