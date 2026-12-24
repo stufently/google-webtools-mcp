@@ -13,6 +13,9 @@ import type { RateLimiter } from '../utils/rate-limiter.js';
 import { handleApiError } from '../errors/error-handler.js';
 import { isDateFresh } from '../utils/date-helpers.js';
 import type {
+  ScopedSearchAnalyticsRequest,
+  ScopedSearchAnalyticsResponse,
+  ScopedSearchAnalyticsRow,
   SearchAnalyticsMetadata,
   SearchAnalyticsRequest,
   SearchAnalyticsRow,
@@ -26,41 +29,56 @@ const API_MAX_ROW_LIMIT = 25_000;
 // Internal helper
 // ---------------------------------------------------------------------------
 
+/** The request body plus `scope`, which the googleapis typings do not know yet. */
+type QueryBody = webmasters_v3.Schema$SearchAnalyticsQueryRequest & { scope?: string };
+
 /**
  * Execute a single searchanalytics.query call against the API.
  */
 async function executeSingleQuery(
   client: webmasters_v3.Webmasters,
+  request: ScopedSearchAnalyticsRequest,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse>;
+async function executeSingleQuery(
+  client: webmasters_v3.Webmasters,
   request: SearchAnalyticsRequest,
   rateLimiter: RateLimiter,
-): Promise<SearchAnalyticsResponse> {
+): Promise<SearchAnalyticsResponse>;
+async function executeSingleQuery(
+  client: webmasters_v3.Webmasters,
+  request: SearchAnalyticsRequest & Partial<ScopedSearchAnalyticsRequest>,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse> {
   await rateLimiter.acquire();
 
   const { siteUrl, ...requestBody } = request;
 
-  const response = await client.searchanalytics.query({
-    siteUrl,
-    requestBody: {
-      startDate: requestBody.startDate,
-      endDate: requestBody.endDate,
-      dimensions: requestBody.dimensions,
-      searchType: requestBody.searchType,
-      dimensionFilterGroups: requestBody.dimensionFilterGroups,
-      rowLimit: requestBody.rowLimit,
-      startRow: requestBody.startRow,
-      dataState: requestBody.dataState,
-      aggregationType: requestBody.aggregationType,
-    },
-  });
+  const body: QueryBody = {
+    startDate: requestBody.startDate,
+    endDate: requestBody.endDate,
+    dimensions: requestBody.dimensions,
+    searchType: requestBody.searchType,
+    dimensionFilterGroups: requestBody.dimensionFilterGroups,
+    rowLimit: requestBody.rowLimit,
+    startRow: requestBody.startRow,
+    dataState: requestBody.dataState,
+    aggregationType: requestBody.aggregationType,
+    ...(requestBody.scope === 'generativeAi' ? { scope: 'GENERATIVE_AI' } : {}),
+  };
+  const response = await client.searchanalytics.query({ siteUrl, requestBody: body });
 
   const data = response.data;
 
-  const rows: SearchAnalyticsRow[] = (data.rows ?? []).map((row) => ({
+  // The generative AI scope has no position. It stays absent rather than
+  // becoming 0, which would read as "ranked at position 0".
+  const missingPosition = requestBody.scope === 'generativeAi' ? {} : { position: 0 };
+  const rows: ScopedSearchAnalyticsRow[] = (data.rows ?? []).map((row) => ({
     keys: row.keys ?? [],
     clicks: row.clicks ?? 0,
     impressions: row.impressions ?? 0,
     ctr: row.ctr ?? 0,
-    position: row.position ?? 0,
+    ...(typeof row.position === 'number' ? { position: row.position } : missingPosition),
   }));
 
   return {
@@ -119,15 +137,27 @@ function chooseTtl(request: SearchAnalyticsRequest): number {
  */
 export async function querySearchAnalytics(
   client: webmasters_v3.Webmasters,
+  request: ScopedSearchAnalyticsRequest,
+  cache: CacheManager,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse>;
+export async function querySearchAnalytics(
+  client: webmasters_v3.Webmasters,
   request: SearchAnalyticsRequest,
   cache: CacheManager,
   rateLimiter: RateLimiter,
-): Promise<SearchAnalyticsResponse> {
+): Promise<SearchAnalyticsResponse>;
+export async function querySearchAnalytics(
+  client: webmasters_v3.Webmasters,
+  request: SearchAnalyticsRequest & Partial<ScopedSearchAnalyticsRequest>,
+  cache: CacheManager,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse> {
   const cacheKey = buildAnalyticsKey(
     request.siteUrl,
     request as unknown as Record<string, unknown>,
   );
-  const cached = cache.get<SearchAnalyticsResponse>(cacheKey);
+  const cached = cache.get<ScopedSearchAnalyticsResponse>(cacheKey);
   if (cached !== undefined) {
     return cached;
   }
@@ -147,7 +177,7 @@ export async function querySearchAnalytics(
     }
 
     // Multi-page fetch: iterate with startRow offsets.
-    const allRows: SearchAnalyticsRow[] = [];
+    const allRows: ScopedSearchAnalyticsRow[] = [];
     let startRow = request.startRow ?? 0;
     let responseAggregationType = 'auto';
     let metadata: SearchAnalyticsMetadata | undefined;
@@ -173,7 +203,7 @@ export async function querySearchAnalytics(
       startRow += page.rows.length;
     }
 
-    const result: SearchAnalyticsResponse = {
+    const result: ScopedSearchAnalyticsResponse = {
       rows: allRows,
       responseAggregationType,
       ...(metadata !== undefined ? { metadata } : {}),

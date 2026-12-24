@@ -66,12 +66,32 @@ and two transports — stdio (default) and stateless Streamable HTTP.
 
 | Tool | When to use |
 | --- | --- |
-| `get_search_analytics` | The raw query — full control over dimensions, filters, search type, row limit, data state, aggregation. Use when the shaped tools below don't fit. |
+| `get_search_analytics` | The raw query — full control over dimensions, filters, search type, scope, row limit, data state, aggregation. Use when the shaped tools below don't fit. |
 | `get_performance_summary` | "How are we doing?" — clicks, impressions, CTR, position with period-over-period comparison. Trend advice is withheld when the previous period returned no data at all. |
-| `compare_periods` | Compare two explicit date ranges side by side (before/after a release, seasonal comparison). |
+| `compare_periods` | Compare two explicit date ranges side by side (before/after a release, seasonal comparison). Takes `scope` too. |
 | `get_top_queries` | Top queries by clicks, each scored against the CTR benchmark for its position. |
 | `get_top_pages` | Top pages by clicks with the same CTR analysis. |
 | `get_traffic_by_device` | Split traffic across desktop, mobile, and tablet — spot device-specific problems. |
+
+**AI Overviews and AI Mode.** `get_search_analytics` and `compare_periods` accept
+`scope: "generativeAi"` to count only impressions and clicks inside Google's
+generative AI results; the default, `"overall"`, is all of Search. Break it down by
+`page`, `country`, `device` or `date`:
+
+```json
+{
+  "siteUrl": "sc-domain:example.com",
+  "startDate": "2026-11-01",
+  "endDate": "2026-11-28",
+  "dimensions": ["page"],
+  "scope": "generativeAi"
+}
+```
+
+Google does not report queries, search appearance or an average position for this
+scope. Grouping or filtering by `query` or `searchAppearance`, and a `searchType`
+other than `web` or `discover`, returns an error without calling the API, and the
+position and CTR benchmark columns are left out.
 
 ### Opportunities (5)
 
@@ -483,6 +503,7 @@ The bundled `docker-compose.yml` mounts `./credentials` read-only and keeps the 
 
 - Create a GA4 property for example.com with a web stream and give me the measurement id to install.
 - Where are my own pages competing for the same query?
+- Which of my pages show up in AI Overviews, and how many clicks do they get there?
 
 ---
 

@@ -131,7 +131,7 @@
     },
     {
       "name": "get_search_analytics",
-      "description": "Query raw Google Search Console search analytics with explicit dates, dimensions, filters, search type, row limit, and data state. Use when the user needs a custom breakdown that the shaped reports do not offer. Call get_performance_summary for a period overview, call get_top_queries or get_top_pages for a ranking, and call compare_periods for two named date ranges."
+      "description": "Query raw Google Search Console search analytics with explicit dates, dimensions, filters, search type, scope, row limit, and data state. Set scope to generativeAi for impressions and clicks inside AI Overviews and AI Mode. Use when the user needs a custom breakdown that the shaped reports do not offer. Call get_performance_summary for a period overview, call get_top_queries or get_top_pages for a ranking, and call compare_periods for two named date ranges."
     },
     {
       "name": "get_performance_summary",
@@ -139,7 +139,7 @@
     },
     {
       "name": "compare_periods",
-      "description": "Compare Search Console clicks, impressions, CTR, and position between two explicit date ranges, optionally grouped by a dimension. Use when the user names a before and an after, such as a release or a season. Call get_performance_summary when they want the latest period against the one just before it, without choosing dates."
+      "description": "Compare Search Console clicks, impressions, CTR, and position between two explicit date ranges, optionally grouped by a dimension. Set scope to generativeAi to compare only AI Overviews and AI Mode. Use when the user names a before and an after, such as a release or a season. Call get_performance_summary when they want the latest period against the one just before it, without choosing dates."
     },
     {
       "name": "get_top_queries",

@@ -12,6 +12,17 @@ export interface SearchAnalyticsRequest {
   aggregationType?: 'auto' | 'byPage' | 'byProperty';
 }
 
+/**
+ * Which part of Search a query covers. `generativeAi` is AI Overviews and AI
+ * Mode; without a scope the API reports all of Search.
+ */
+export type SearchAnalyticsScope = 'generativeAi';
+
+/** A request whose scope is decided by the caller; `undefined` means all of Search. */
+export interface ScopedSearchAnalyticsRequest extends SearchAnalyticsRequest {
+  scope: SearchAnalyticsScope | undefined;
+}
+
 export interface DimensionFilterGroup {
   groupType?: 'and';
   filters: DimensionFilter[];
@@ -49,6 +60,13 @@ export interface SearchAnalyticsResponse {
   /** Present only when the API returned it — see {@link SearchAnalyticsMetadata}. */
   metadata?: SearchAnalyticsMetadata;
 }
+
+/** A row that may lack `position`: the API reports none for generative AI results. */
+export type ScopedSearchAnalyticsRow = Omit<SearchAnalyticsRow, 'position'> & { position?: number };
+
+export type ScopedSearchAnalyticsResponse = Omit<SearchAnalyticsResponse, 'rows'> & {
+  rows: ScopedSearchAnalyticsRow[];
+};
 
 // SiteInfo, SitemapInfo, InspectionResult types too
 export interface SiteInfo {

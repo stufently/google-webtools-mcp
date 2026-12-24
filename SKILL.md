@@ -23,6 +23,7 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 | Периоды | `period`: `last7d`, `last28d` (дефолт большинства тулов), `last3m`, `last6m`, `last12m`, `last16m`. Максимум истории — 16 месяцев (лимит API). |
 | Окна не кончаются «вчера» | Сервер сам якорит окно к последнему полному дню (пробой по `first_incomplete_date`, fallback — лаг 3 дня). Свежий край берётся только явными датами в `get_search_analytics`. |
 | `searchType` | `web` (дефолт), `image`, `video`, `news`, `discover`, `googleNews`. |
+| `scope` | Только в `get_search_analytics` и `compare_periods`: `overall` (дефолт, весь поиск) или `generativeAi` (показы и клики в AI Overviews и AI Mode). Позиции и запросов у `generativeAi` нет, `searchType` — `web` или `discover`. |
 | Ответ тулов | Текст с блоками `Summary` / `Data` / `Recommendations` / `Limitations`, а не голый JSON. Раздел `Limitations` читай — там оговорки конкретного вызова. |
 
 ## Сценарий 1 — «подключили новый сайт»
@@ -118,7 +119,7 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 | `find_content_gaps` / `find_what_to_build_next` | Планирование контента: запросы на не тех страницах, нулевой CTR, кластеры по интенту | `minImpressions` (20 / 10) |
 | `analyze_query_landscape` / `find_new_queries` | Форма спроса: интент, бренд/не-бренд, распределение позиций; новые и растущие запросы | `minImpressions` (5) |
 | `get_performance_summary` / `compare_periods` / `get_top_queries` / `get_top_pages` / `get_traffic_by_device` | Обычные срезы производительности | `period`, `device`, `country`, `limit` |
-| `get_search_analytics` | Только когда шаблонные тулы не подходят: свои даты, `dimensions`, `filters`, `rowLimit`, `dataState`, `aggregationType` | см. ниже |
+| `get_search_analytics` | Только когда шаблонные тулы не подходят: свои даты, `dimensions`, `filters`, `rowLimit`, `dataState`, `aggregationType`, `scope` | см. ниже |
 
 **Как читать вывод этих трёх тулов (важно, чтобы не навредить):**
 
@@ -150,6 +151,12 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 `notContains`, `notEquals`, `includingRegex`, `excludingRegex`; `rowLimit` ≤
 25000; `dataState` — `all` (дефолт сервера, включая ещё «шевелящиеся» дни) или
 `final`.
+
+**Видимость в ИИ-ответах Google** — `scope: "generativeAi"` в `get_search_analytics` и
+`compare_periods`. Разбивки и фильтры: `page`, `country`, `device`, `date`; с `query` и
+`searchAppearance` тул вернёт ошибку, не обращаясь к API. Колонок позиции и бенчмарка CTR в ответе нет:
+Google позицию не отдаёт. Долю ИИ считай от такого же вызова без `scope`, CTR вне ИИ —
+от разности (всего минус ИИ). Период без строк значит «данных нет», а не ноль показов.
 
 GA4: перед отчётом — `ga4_get_metadata { property_id }`, чтобы не выдумывать
 имена метрик и измерений. Затем `ga4_run_report` (`metrics`, `dimensions`,

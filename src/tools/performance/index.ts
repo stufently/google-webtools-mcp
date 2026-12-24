@@ -6,6 +6,7 @@ import {
   siteUrlSchema,
   periodSchema,
   searchTypeSchema,
+  scopeSchema,
   deviceSchema,
   dimensionSchema,
   filterOperatorSchema,
@@ -27,12 +28,14 @@ import {
 } from '../../utils/formatting.js';
 import { getExpectedCtr, analyzeCtr } from '../../analysis/ctr-benchmarks.js';
 import type {
-  SearchAnalyticsRequest,
   SearchAnalyticsRow,
+  ScopedSearchAnalyticsRequest,
+  ScopedSearchAnalyticsRow,
   DimensionFilter,
   DimensionFilterGroup,
 } from '../../api/types.js';
 import { formatErrorForMcp } from '../../errors/error-handler.js';
+import { GENERATIVE_AI_LIMITATION, GENERATIVE_AI_NOTE, resolveScope } from './scope.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -45,6 +48,11 @@ import { formatErrorForMcp } from '../../errors/error-handler.js';
 function pctChange(current: number, previous: number): number | null {
   if (previous === 0) return null;
   return ((current - previous) / Math.abs(previous)) * 100;
+}
+
+/** An absent position stays visibly absent: "0.0" would read as a ranking. */
+function formatPositionOrMissing(position: number | undefined): string {
+  return position === undefined ? 'N/A' : formatPosition(position);
 }
 
 /** The four totals a period-over-period comparison works on. */
@@ -142,13 +150,14 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
   // ========================================================================
   server.tool(
     'get_search_analytics',
-    'Query raw Google Search Console search analytics with explicit dates, dimensions, filters, search type, row limit, and data state. Use when the user needs a custom breakdown that the shaped reports do not offer. Call get_performance_summary for a period overview, call get_top_queries or get_top_pages for a ranking, and call compare_periods for two named date ranges.',
+    'Query raw Google Search Console search analytics with explicit dates, dimensions, filters, search type, scope, row limit, and data state. Set scope to generativeAi for impressions and clicks inside AI Overviews and AI Mode. Use when the user needs a custom breakdown that the shaped reports do not offer. Call get_performance_summary for a period overview, call get_top_queries or get_top_pages for a ranking, and call compare_periods for two named date ranges.',
     {
       siteUrl: siteUrlSchema,
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Start date in YYYY-MM-DD format'),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('End date in YYYY-MM-DD format'),
       dimensions: z.array(dimensionSchema).optional().describe('Dimensions to group by (e.g. query, page, date, country, device, searchAppearance)'),
       searchType: searchTypeSchema.optional().default('web'),
+      scope: scopeSchema.optional().default('overall'),
       filters: z.array(dimensionFilterSchema).optional().describe('Dimension filters to apply'),
       rowLimit: rowLimitSchema.optional().default(1000),
       dataState: dataStateSchema.optional().default('all'),
@@ -157,12 +166,13 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
     readOnly,
     async (params) => {
       try {
+        const scope = resolveScope(params);
         const dimensionFilterGroups: DimensionFilterGroup[] | undefined =
           params.filters && params.filters.length > 0
             ? [{ groupType: 'and' as const, filters: params.filters }]
             : undefined;
 
-        const request: SearchAnalyticsRequest = {
+        const request: ScopedSearchAnalyticsRequest = {
           siteUrl: params.siteUrl,
           startDate: params.startDate,
           endDate: params.endDate,
@@ -172,6 +182,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
           rowLimit: params.rowLimit,
           dataState: params.dataState,
           aggregationType: params.aggregationType,
+          scope,
         };
 
         const response = await api.querySearchAnalytics(request);
@@ -182,17 +193,25 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             '_No data found for the specified parameters._',
             'No search analytics data returned for this query.',
             ['Try broadening your date range or removing filters.'],
-            ['Data may not be available for very recent dates (last 1-2 days).'],
+            [
+              'Data may not be available for very recent dates (last 1-2 days).',
+              ...(scope ? [GENERATIVE_AI_LIMITATION] : []),
+            ],
           ));
           return { content: [{ type: 'text' as const, text }] };
         }
 
         // Determine if CTR benchmark analysis should be added
         const dims = params.dimensions ?? [];
-        const hasCtrRelevantDim = dims.includes('query') || dims.includes('page');
+        // Without a position there is no position column and no benchmark to judge CTR by.
+        const hasPosition = scope === undefined;
+        const hasCtrRelevantDim = hasPosition && (dims.includes('query') || dims.includes('page'));
 
         // Build markdown table
-        const headerCols = [...dims.map(d => d.charAt(0).toUpperCase() + d.slice(1)), 'Clicks', 'Impressions', 'CTR', 'Position'];
+        const headerCols = [...dims.map(d => d.charAt(0).toUpperCase() + d.slice(1)), 'Clicks', 'Impressions', 'CTR'];
+        if (hasPosition) {
+          headerCols.push('Position');
+        }
         if (hasCtrRelevantDim) {
           headerCols.push('Expected CTR', 'CTR Performance');
         }
@@ -206,10 +225,13 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             formatNumber(row.clicks),
             formatNumber(row.impressions),
             formatPercent(row.ctr),
-            formatPosition(row.position),
           ];
 
-          if (hasCtrRelevantDim) {
+          if (hasPosition) {
+            metricCols.push(formatPositionOrMissing(row.position));
+          }
+
+          if (hasCtrRelevantDim && row.position !== undefined) {
             const analysis = analyzeCtr(row.position, row.ctr);
             metricCols.push(formatPercent(analysis.expectedCtr));
             metricCols.push(performanceEmoji(analysis.performance));
@@ -224,7 +246,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         const totalClicks = rows.reduce((s, r) => s + r.clicks, 0);
         const totalImpressions = rows.reduce((s, r) => s + r.impressions, 0);
 
-        const summary = `Returned ${formatNumber(rows.length)} row(s) for ${params.siteUrl} from ${params.startDate} to ${params.endDate}. Total: ${formatNumber(totalClicks)} clicks, ${formatNumber(totalImpressions)} impressions.`;
+        const summary = `Returned ${formatNumber(rows.length)} row(s) for ${params.siteUrl} from ${params.startDate} to ${params.endDate}. Total: ${formatNumber(totalClicks)} clicks, ${formatNumber(totalImpressions)} impressions.${scope ? GENERATIVE_AI_NOTE : ''}`;
 
         const recommendations: string[] = [];
         if (rows.length === params.rowLimit) {
@@ -233,7 +255,9 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
 
         const limitations = [
           'Search Console is still collecting the most recent 2-3 days; dates you pass in that range return partial numbers unless you set dataState to "final", which omits them entirely.',
-          'Position and CTR are averages and may not reflect individual query performance.',
+          scope
+            ? GENERATIVE_AI_LIMITATION
+            : 'Position and CTR are averages and may not reflect individual query performance.',
         ];
 
         const text = formatToolResponse(createToolResponse(table, summary, recommendations, limitations));
@@ -339,7 +363,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
   // ========================================================================
   server.tool(
     'compare_periods',
-    'Compare Search Console clicks, impressions, CTR, and position between two explicit date ranges, optionally grouped by a dimension. Use when the user names a before and an after, such as a release or a season. Call get_performance_summary when they want the latest period against the one just before it, without choosing dates.',
+    'Compare Search Console clicks, impressions, CTR, and position between two explicit date ranges, optionally grouped by a dimension. Set scope to generativeAi to compare only AI Overviews and AI Mode. Use when the user names a before and an after, such as a release or a season. Call get_performance_summary when they want the latest period against the one just before it, without choosing dates.',
     {
       siteUrl: siteUrlSchema,
       period1StartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Period 1 start date (YYYY-MM-DD)'),
@@ -348,13 +372,16 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
       period2EndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Period 2 end date (YYYY-MM-DD)'),
       dimensions: z.array(dimensionSchema).optional().describe('Dimensions to group by'),
       searchType: searchTypeSchema.optional().default('web'),
+      scope: scopeSchema.optional().default('overall'),
     },
     readOnly,
     async (params) => {
       try {
+        const scope = resolveScope(params);
         const baseRequest = {
           siteUrl: params.siteUrl,
           searchType: params.searchType,
+          scope,
           dimensions: params.dimensions,
           dataState: 'all' as const,
         };
@@ -373,6 +400,15 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         ]);
 
         const dims = params.dimensions ?? [];
+        const scopeLimitations = scope
+          ? [
+              GENERATIVE_AI_LIMITATION,
+              ...[response1, response2].flatMap((response, i) =>
+                response.rows.length === 0
+                  ? [`Period ${i + 1} returned no rows: Search Console has no generative AI data for it. Its zeros are placeholders, not measurements.`]
+                  : []),
+            ]
+          : [];
 
         if (dims.length === 0) {
           // Aggregate comparison (no dimensions)
@@ -385,35 +421,38 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
             `| **Clicks** | ${formatNumber(r1.clicks)} | ${formatNumber(r2.clicks)} | ${formatChange(r2.clicks, r1.clicks)} |`,
             `| **Impressions** | ${formatNumber(r1.impressions)} | ${formatNumber(r2.impressions)} | ${formatChange(r2.impressions, r1.impressions)} |`,
             `| **CTR** | ${formatPercent(r1.ctr)} | ${formatPercent(r2.ctr)} | ${formatChange(r2.ctr, r1.ctr)} |`,
-            `| **Avg Position** | ${formatPosition(r1.position)} | ${formatPosition(r2.position)} | ${formatChange(r2.position, r1.position)} |`,
+            ...(scope === undefined && r1.position !== undefined && r2.position !== undefined
+              ? [`| **Avg Position** | ${formatPosition(r1.position)} | ${formatPosition(r2.position)} | ${formatChange(r2.position, r1.position)} |`]
+              : []),
             '',
             `*Period 1: ${params.period1StartDate} to ${params.period1EndDate}*`,
             `*Period 2: ${params.period2StartDate} to ${params.period2EndDate}*`,
           ].join('\n');
 
-          const summary = `Comparison of ${params.siteUrl} between two periods. Period 2 clicks changed by ${formatChange(r2.clicks, r1.clicks)} relative to Period 1.`;
+          const summary = `Comparison of ${params.siteUrl} between two periods. Period 2 clicks changed by ${formatChange(r2.clicks, r1.clicks)} relative to Period 1.${scope ? GENERATIVE_AI_NOTE : ''}`;
 
           const text = formatToolResponse(createToolResponse(table, summary, [], [
             'Search Console is still collecting the most recent 2-3 days; dates you pass in that range return partial numbers unless you set dataState to "final", which omits them entirely.',
             'Periods of different lengths may produce misleading comparisons.',
+            ...scopeLimitations,
           ]));
           return { content: [{ type: 'text' as const, text }] };
         }
 
         // Dimension-level comparison: build a lookup map for period 1
-        const p1Map = new Map<string, SearchAnalyticsRow>();
+        const p1Map = new Map<string, ScopedSearchAnalyticsRow>();
         for (const row of response1.rows) {
           p1Map.set(row.keys.join('||'), row);
         }
 
-        const p2Map = new Map<string, SearchAnalyticsRow>();
+        const p2Map = new Map<string, ScopedSearchAnalyticsRow>();
         for (const row of response2.rows) {
           p2Map.set(row.keys.join('||'), row);
         }
 
         // Merge all keys
         const allKeys = new Set([...p1Map.keys(), ...p2Map.keys()]);
-        const emptyRow: SearchAnalyticsRow = { keys: [], clicks: 0, impressions: 0, ctr: 0, position: 0 };
+        const emptyRow: ScopedSearchAnalyticsRow = { keys: [], clicks: 0, impressions: 0, ctr: 0 };
 
         // Build comparison rows and sort by absolute click change
         const comparisonRows = Array.from(allKeys).map((key) => {
@@ -457,7 +496,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
           table += '\n\n### Significant Changes (>10%)\n' + significantChanges.slice(0, 10).map(c => `- ${c}`).join('\n');
         }
 
-        const summary = `Compared ${formatNumber(allKeys.size)} items between two periods. Found ${significantChanges.length} significant change(s).`;
+        const summary = `Compared ${formatNumber(allKeys.size)} items between two periods. Found ${significantChanges.length} significant change(s).${scope ? GENERATIVE_AI_NOTE : ''}`;
 
         const recommendations: string[] = [];
         if (significantChanges.length > 5) {
@@ -468,6 +507,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
           'Search Console is still collecting the most recent 2-3 days; dates you pass in that range return partial numbers unless you set dataState to "final", which omits them entirely.',
           'Periods of different lengths may produce misleading comparisons.',
           'Results capped at 50 rows sorted by absolute click change.',
+          ...scopeLimitations,
         ]));
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {

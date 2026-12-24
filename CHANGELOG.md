@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `get_search_analytics` and `compare_periods` take `scope`: `overall` (default, unchanged) or `generativeAi` for impressions and clicks inside AI Overviews and AI Mode. Google reports no position for that scope, so the position and CTR benchmark columns are left out instead of showing 0. Grouping or filtering by `query` or `searchAppearance`, and search types other than `web` and `discover`, return an explanatory error before the API is called.
 - The `Publish` workflow attests build provenance for the GHCR image it pushes (`actions/attest`, stored in the registry); check one with `gh attestation verify oci://ghcr.io/stufently/google-webtools-mcp:<version> --repo stufently/google-webtools-mcp`.
 
 ## [1.2.2] - 2026-10-14

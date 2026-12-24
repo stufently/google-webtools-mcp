@@ -12,6 +12,8 @@ import type { DeferredAuth } from '../auth/deferred-auth.js';
 import { CacheManager } from '../cache/cache-manager.js';
 import { RateLimiter } from '../utils/rate-limiter.js';
 import type {
+  ScopedSearchAnalyticsRequest,
+  ScopedSearchAnalyticsResponse,
   SearchAnalyticsRequest,
   SearchAnalyticsResponse,
   SiteInfo,
@@ -61,8 +63,14 @@ export class GscApiClient {
    * Query search analytics with automatic pagination when `rowLimit` > 25 000.
    */
   async querySearchAnalytics(
+    request: ScopedSearchAnalyticsRequest,
+  ): Promise<ScopedSearchAnalyticsResponse>;
+  async querySearchAnalytics(
     request: SearchAnalyticsRequest,
-  ): Promise<SearchAnalyticsResponse> {
+  ): Promise<SearchAnalyticsResponse>;
+  async querySearchAnalytics(
+    request: SearchAnalyticsRequest,
+  ): Promise<ScopedSearchAnalyticsResponse> {
     return querySearchAnalytics(
       this.webmasters,
       request,
