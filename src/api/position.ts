@@ -24,7 +24,7 @@ export function noPositionNote(searchType: SearchType): string {
  */
 export function requireRankedSearchType(searchType: SearchType = 'web'): RankedSearchType {
   if (isRanked(searchType)) return searchType;
-  throw new ValidationError(`Search Console has no queries and no position for searchType ${searchType}, and this analysis needs them.`, {
+  throw new ValidationError(`Search Console has no queries and no position for searchType ${searchType}, and this call needs them.`, {
     recoveryHint: 'Use searchType web, image, video or news, or read this one with get_performance_summary, get_top_pages or get_search_analytics.',
   });
 }

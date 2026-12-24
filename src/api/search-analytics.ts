@@ -19,7 +19,6 @@ import type {
   ScopedSearchAnalyticsRow,
   SearchAnalyticsMetadata,
   SearchAnalyticsRequest,
-  SearchAnalyticsRow,
   SearchAnalyticsResponse,
 } from './types.js';
 
@@ -232,18 +231,30 @@ export async function querySearchAnalyticsAllRows(
   request: SearchAnalyticsRequest,
   cache: CacheManager,
   rateLimiter: RateLimiter,
-): Promise<SearchAnalyticsResponse> {
+): Promise<SearchAnalyticsResponse>;
+export async function querySearchAnalyticsAllRows(
+  client: webmasters_v3.Webmasters,
+  request: ScopedSearchAnalyticsRequest,
+  cache: CacheManager,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse>;
+export async function querySearchAnalyticsAllRows(
+  client: webmasters_v3.Webmasters,
+  request: ScopedSearchAnalyticsRequest,
+  cache: CacheManager,
+  rateLimiter: RateLimiter,
+): Promise<ScopedSearchAnalyticsResponse> {
   const cacheKey = buildAnalyticsKey(request.siteUrl, {
     ...(request as unknown as Record<string, unknown>),
     _allRows: true,
   });
-  const cached = cache.get<SearchAnalyticsResponse>(cacheKey);
+  const cached = cache.get<ScopedSearchAnalyticsResponse>(cacheKey);
   if (cached !== undefined) {
     return cached;
   }
 
   try {
-    const allRows: SearchAnalyticsRow[] = [];
+    const allRows: ScopedSearchAnalyticsRow[] = [];
     let startRow = request.startRow ?? 0;
     let responseAggregationType = 'auto';
     let metadata: SearchAnalyticsMetadata | undefined;
@@ -267,7 +278,7 @@ export async function querySearchAnalyticsAllRows(
       startRow += page.rows.length;
     }
 
-    const result: SearchAnalyticsResponse = {
+    const result: ScopedSearchAnalyticsResponse = {
       rows: allRows,
       responseAggregationType,
       ...(metadata !== undefined ? { metadata } : {}),

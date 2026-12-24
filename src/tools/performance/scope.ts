@@ -1,4 +1,5 @@
-import type { DimensionFilter, SearchAnalyticsScope } from '../../api/types.js';
+import { requireRankedSearchType } from '../../api/position.js';
+import type { DimensionFilter, SearchAnalyticsScope, SearchType } from '../../api/types.js';
 import { ValidationError } from '../../errors/gsc-error.js';
 
 /** What the API answers with HTTP 400 for the generative AI scope. */
@@ -26,11 +27,16 @@ function normalize(dimension: string): string {
  */
 export function resolveScope(params: {
   scope: 'overall' | 'generativeAi';
-  searchType: string;
+  searchType: SearchType;
   dimensions?: readonly string[] | undefined;
   filters?: readonly DimensionFilter[] | undefined;
 }): SearchAnalyticsScope | undefined {
-  if (params.scope === 'overall') return undefined;
+  if (params.scope === 'overall') {
+    const usesQuery =
+      params.dimensions?.includes('query') || params.filters?.some((f) => normalize(f.dimension) === 'query');
+    if (usesQuery) requireRankedSearchType(params.searchType);
+    return undefined;
+  }
 
   for (const name of UNSUPPORTED_DIMENSIONS) {
     const matches = (dimension: string) => normalize(dimension) === normalize(name);

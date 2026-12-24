@@ -23,10 +23,10 @@ function answer(body: Body) {
   }
   const isProbe = body.dataState === 'all' && body.dimensions?.includes('date');
   const keys = body.dimensions?.length ? { keys: body.dimensions.map((d) => (d === 'device' ? 'MOBILE' : `${d}-1`)) } : {};
+  const row = { ...keys, clicks: 5, impressions: 1000, ctr: 0.005, ...(positionless ? {} : { position: 7.2 }) };
+  const days = !isProbe && body.dimensions?.[0] === 'date';
   return {
-    ...(empty ? {} : {
-      rows: [{ ...keys, clicks: 5, impressions: 1000, ctr: 0.005, ...(positionless ? {} : { position: 7.2 }) }],
-    }),
+    ...(empty ? {} : { rows: days ? ['2026-06-12', '2026-06-13'].map((day) => ({ ...row, keys: [day] })) : [row] }),
     ...(isProbe && metadata ? { metadata } : {}),
   };
 }
@@ -114,11 +114,17 @@ describe.each(['discover', 'googleNews'])('searchType %s has no position', (sear
     expect(text).not.toMatch(/\| \**(Avg )?Position|average position|Expected CTR|NaN|undefined|\b0\.0 \|/i);
   }));
 
-  it.each([
-    'get_top_queries', 'find_quick_wins', 'find_ctr_opportunities', 'find_declining_content', 'find_content_gaps',
-    'find_what_to_build_next', 'analyze_query_landscape', 'find_new_queries', 'find_cannibalization',
-  ])('%s explains why it cannot run, without calling the API', async (tool) => {
-    const { text, isError } = await call(tool, { searchType });
+  it.each<[string, Record<string, unknown>]>([
+    ...[
+      'get_top_queries', 'find_quick_wins', 'find_ctr_opportunities', 'find_declining_content', 'find_content_gaps',
+      'find_what_to_build_next', 'analyze_query_landscape', 'find_new_queries', 'find_cannibalization',
+    ].map((tool): [string, Record<string, unknown>] => [tool, {}]),
+    ['get_search_analytics', { ...RAW, dimensions: ['page', 'query'] }],
+    ['get_search_analytics', { ...RAW, filters: [{ dimension: 'QUERY', operator: 'contains', expression: 'x' }] }],
+    ['compare_periods', { ...COMPARE, dimensions: ['query'] }],
+    ['get_top_pages', { query: 'x' }],
+  ])('%s %o explains why it cannot run, without calling the API', async (tool, args) => {
+    const { text, isError } = await call(tool, { ...args, searchType });
     expect(isError).toBe(true);
     expect(text).toContain(`searchType ${searchType}`);
     expect(bodies).toEqual([]);
@@ -134,6 +140,13 @@ describe.each(['discover', 'googleNews'])('searchType %s has no position', (sear
     expect(text).toContain('#### Position Distribution (not scored)');
     expect(text).not.toMatch(/Positions 1-3|50 ✗|Could not analyze/);
   });
+});
+
+it.each(['discover', 'googleNews'])('seo_health_check gives no grade when %s has no data', async (searchType) => {
+  empty = true;
+  const { text } = await call('seo_health_check', { searchType });
+  expect(text).toContain('No grade for **sc-domain:example.com**');
+  expect(text).not.toContain('Overall Grade');
 });
 
 describe.each(['web', 'image', 'video', 'news'])('searchType %s keeps its position', (searchType) => {

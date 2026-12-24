@@ -85,7 +85,13 @@ export class GscApiClient {
    */
   async querySearchAnalyticsAllRows(
     request: SearchAnalyticsRequest,
-  ): Promise<SearchAnalyticsResponse> {
+  ): Promise<SearchAnalyticsResponse>;
+  async querySearchAnalyticsAllRows(
+    request: ScopedSearchAnalyticsRequest,
+  ): Promise<ScopedSearchAnalyticsResponse>;
+  async querySearchAnalyticsAllRows(
+    request: ScopedSearchAnalyticsRequest,
+  ): Promise<ScopedSearchAnalyticsResponse> {
     return querySearchAnalyticsAllRows(
       this.webmasters,
       request,

@@ -524,8 +524,8 @@ The bundled `docker-compose.yml` mounts `./credentials` read-only and keeps the 
 - **No position for Discover and Google News.** With `searchType` `discover` or
   `googleNews` the API returns neither a position nor queries. The position and CTR
   benchmark columns are left out rather than shown as 0, `seo_health_check` grades
-  only traffic and sitemaps, and tools built on queries or positions return an
-  error without calling the API.
+  only traffic and sitemaps, and calls that need queries or positions return an
+  error without reaching the API.
 - **16 months of history, maximum.** That is a Search Console API limit, not a
   server limit.
 - **Row sampling and caps.** Search analytics is capped at 25,000 rows per

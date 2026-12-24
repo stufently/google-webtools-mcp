@@ -671,6 +671,7 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
     readOnly,
     async (params) => {
       try {
+        if (params.query) requireRankedSearchType(params.searchType);
         const dateRange = await resolveReportingRange(api, params.siteUrl, params.period, { searchType: params.searchType });
 
         // Build dimension filters

@@ -616,6 +616,10 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             siteUrl, dateRange28d.startDate, dateRange28d.endDate, type, ['date'], 28,
           ));
 
+          if (!hasPosition && (res.rows.length < 2 || res.rows.every((row) => row.impressions === 0))) {
+            throw new Error(`Search Console has no searchType ${type} trend to read in this window.`);
+          }
+
           const trendPoints: TrendPoint[] = res.rows.map((row) => ({
             date: row.keys[0]!,
             value: row.clicks,
@@ -659,6 +663,16 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             severity: 'medium',
             message: 'Could not analyze traffic trends. Ensure search analytics data is available for the last 28 days.',
           });
+        }
+
+        // Traffic is all there is to grade without positions; sitemaps alone are no grade.
+        if (!hasPosition && !trafficResult.ok) {
+          return {
+            content: [{
+              type: 'text' as const,
+              text: `# SEO Health Check\n\nNo grade for **${siteUrl}**, searchType ${type}, ${dateRange28d.startDate} to ${dateRange28d.endDate}.\n\n${trafficResult.error}`,
+            }],
+          };
         }
 
         // ── Score 2: CTR Efficiency (0-100, weight: 25%) ────────────────
