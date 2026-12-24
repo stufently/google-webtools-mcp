@@ -74,8 +74,10 @@ and two transports — stdio (default) and stateless Streamable HTTP.
 | `get_traffic_by_device` | Split traffic across desktop, mobile, and tablet — spot device-specific problems. |
 
 **AI Overviews and AI Mode.** `get_search_analytics` and `compare_periods` accept
-`scope: "generativeAi"` to count only impressions and clicks inside Google's
-generative AI results; the default, `"overall"`, is all of Search. Break it down by
+`scope: "generativeAi"` to count only impressions and clicks in Google's generative
+AI features: AI Overviews and AI Mode for `searchType` `web`, generative features in
+Discover for `discover`. The data starts on 2026-05-18. The default, `"overall"`, is
+all of Search. Break it down by
 `page`, `country`, `device` or `date`:
 
 ```json
@@ -92,7 +94,8 @@ Google does not report queries, search appearance or an average position for thi
 scope. Grouping or filtering by `query` or `searchAppearance`, and a `searchType`
 other than `web` or `discover`, returns an error without calling the API, and the
 position and CTR benchmark columns are left out. `compare_periods` shows no comparison
-when one of the periods has no generative AI data, rather than counting it as zero.
+when one of the periods has no generative AI data or starts before 2026-05-18, rather
+than counting the missing days as zero.
 
 ### Opportunities (5)
 

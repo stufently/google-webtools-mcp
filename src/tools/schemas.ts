@@ -20,7 +20,7 @@ export const searchTypeSchema = z.enum([
 ]).default('web').describe('Search type to analyze');
 
 export const scopeSchema = z.enum(['overall', 'generativeAi']).describe(
-  '"overall" = all of Google Search, "generativeAi" = only impressions and clicks inside AI Overviews and AI Mode; works with searchType "web" or "discover", has no position, and cannot be grouped or filtered by query or searchAppearance'
+  '"overall" = all of Google Search, "generativeAi" = only impressions and clicks in generative AI features (AI Overviews and AI Mode for searchType "web"; also works with "discover"); data starts on 2026-05-18, has no position, and cannot be grouped or filtered by query or searchAppearance'
 );
 
 export const deviceSchema = z.enum([

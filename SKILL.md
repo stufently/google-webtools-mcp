@@ -23,7 +23,7 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 | Периоды | `period`: `last7d`, `last28d` (дефолт большинства тулов), `last3m`, `last6m`, `last12m`, `last16m`. Максимум истории — 16 месяцев (лимит API). |
 | Окна не кончаются «вчера» | Сервер сам якорит окно к последнему полному дню (пробой по `first_incomplete_date`, fallback — лаг 3 дня). Свежий край берётся только явными датами в `get_search_analytics`. |
 | `searchType` | `web` (дефолт), `image`, `video`, `news`, `discover`, `googleNews`. |
-| `scope` | Только в `get_search_analytics` и `compare_periods`: `overall` (дефолт, весь поиск) или `generativeAi` (показы и клики в AI Overviews и AI Mode). Позиции и запросов у `generativeAi` нет, `searchType` — `web` или `discover`. |
+| `scope` | Только в `get_search_analytics` и `compare_periods`: `overall` (дефолт, весь поиск) или `generativeAi` (показы и клики в AI Overviews и AI Mode, для `discover` — в генеративных фичах Discover). Позиции и запросов у `generativeAi` нет, `searchType` — `web` или `discover`. |
 | Ответ тулов | Текст с блоками `Summary` / `Data` / `Recommendations` / `Limitations`, а не голый JSON. Раздел `Limitations` читай — там оговорки конкретного вызова. |
 
 ## Сценарий 1 — «подключили новый сайт»
@@ -154,11 +154,12 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 
 **Видимость в ИИ-ответах Google** — `scope: "generativeAi"` в `get_search_analytics` и
 `compare_periods`. Разбивки: `page`, `country`, `device`, `date`; с `query` и `searchAppearance`
-тул вернёт ошибку, не обращаясь к API. Фильтры (по тем же полям) есть только у
-`get_search_analytics`: `compare_periods` параметра `filters` не принимает. Колонок позиции и бенчмарка CTR в ответе нет:
+тул вернёт ошибку, не обращаясь к API. Фильтры (`page`, `country`, `device`)
+есть только у `get_search_analytics`: `compare_periods` параметра `filters` не принимает.
+Данные Google отдаёт с 2026-05-18. Колонок позиции и бенчмарка CTR в ответе нет:
 Google позицию не отдаёт. Долю ИИ считай от такого же вызова без `scope`, CTR вне ИИ —
-от разности (всего минус ИИ). Период без строк значит «данных нет», а не ноль показов:
-`compare_periods` в этом случае сравнения не показывает.
+от разности (всего минус ИИ). Период без строк или с началом раньше 2026-05-18 значит
+«данных нет», а не ноль показов: `compare_periods` в этом случае сравнения не показывает.
 
 GA4: перед отчётом — `ga4_get_metadata { property_id }`, чтобы не выдумывать
 имена метрик и измерений. Затем `ga4_run_report` (`metrics`, `dimensions`,

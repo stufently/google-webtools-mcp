@@ -5,8 +5,11 @@ import { ValidationError } from '../../errors/gsc-error.js';
 const UNSUPPORTED_DIMENSIONS = ['query', 'searchAppearance'];
 const UNSUPPORTED_SEARCH_TYPES = ['image', 'video', 'news', 'googleNews'];
 
+/** First day Search Console has data for this scope, per the API reference. */
+const GENERATIVE_AI_START = '2026-05-18';
+
 export const GENERATIVE_AI_LIMITATION =
-  'Scope generativeAi counts generative AI results only: AI Overviews and AI Mode in web search. Search Console reports no position for it and does not break it down by query.';
+  `Scope generativeAi counts generative AI features only: AI Overviews and AI Mode for searchType web, generative features in Discover for discover. Data starts on ${GENERATIVE_AI_START}; earlier days are missing, not zero. Search Console reports no position for it and does not break it down by query.`;
 
 /** Appended to summaries so the numbers are not taken for the whole of Search. */
 export const GENERATIVE_AI_NOTE = ' Generative AI results only.';
@@ -50,4 +53,10 @@ export function resolveScope(params: {
   }
 
   return params.scope;
+}
+
+/** Why a period cannot be compared within this scope, or undefined when it can. */
+export function generativeAiGap(name: string, startDate: string, rowCount: number): string | undefined {
+  if (startDate < GENERATIVE_AI_START) return `${name} starts before generative AI data does (${GENERATIVE_AI_START})`;
+  return rowCount === 0 ? `${name} returned no rows` : undefined;
 }

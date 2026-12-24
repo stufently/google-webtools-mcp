@@ -35,7 +35,7 @@ import type {
   DimensionFilterGroup,
 } from '../../api/types.js';
 import { formatErrorForMcp } from '../../errors/error-handler.js';
-import { GENERATIVE_AI_LIMITATION, GENERATIVE_AI_NOTE, resolveScope } from './scope.js';
+import { GENERATIVE_AI_LIMITATION, GENERATIVE_AI_NOTE, generativeAiGap, resolveScope } from './scope.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -402,14 +402,16 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         const dims = params.dimensions ?? [];
         const scopeLimitations = scope ? [GENERATIVE_AI_LIMITATION] : [];
 
-        // Search Console answers with no rows for days before it began collecting
-        // this scope. Zeros in their place would read as a
-        // traffic collapse or a breakthrough, so there is no comparison to show.
-        const emptyPeriods = [response1, response2].flatMap((r, i) => (r.rows.length === 0 ? [`Period ${i + 1}`] : []));
-        if (scope && emptyPeriods.length > 0) {
+        // Missing days would read as a traffic collapse or a breakthrough, so a
+        // period without full generative AI data is not compared at all.
+        const gaps = [
+          generativeAiGap('Period 1', params.period1StartDate, response1.rows.length),
+          generativeAiGap('Period 2', params.period2StartDate, response2.rows.length),
+        ].filter((gap) => gap !== undefined);
+        if (scope && gaps.length > 0) {
           const text = formatToolResponse(createToolResponse(
             '_No comparison: generative AI data is missing for at least one period._',
-            `${emptyPeriods.join(' and ')} returned no rows for ${params.siteUrl}, so there is nothing to compare.${GENERATIVE_AI_NOTE}`,
+            `Nothing to compare for ${params.siteUrl}: ${gaps.join('; ')}.${GENERATIVE_AI_NOTE}`,
             ['Pick later dates, or read a single period with get_search_analytics.'],
             scopeLimitations,
           ));

@@ -51,12 +51,12 @@ beforeEach(async () => {
 
 afterEach(() => close());
 
-const DATES = { startDate: '2026-01-01', endDate: '2026-01-28' };
+const DATES = { startDate: '2026-06-01', endDate: '2026-06-28' };
 const PERIODS = {
-  period1StartDate: '2026-01-01',
-  period1EndDate: '2026-01-28',
-  period2StartDate: '2026-01-29',
-  period2EndDate: '2026-02-25',
+  period1StartDate: '2026-06-01',
+  period1EndDate: '2026-06-28',
+  period2StartDate: '2026-06-29',
+  period2EndDate: '2026-07-26',
 };
 const TOOLS = [
   ['get_search_analytics', DATES],
@@ -173,10 +173,10 @@ describe('compare_periods with scope generativeAi', () => {
   });
 
   it.each([
-    ['Period 1', '2026-01-01', undefined],
-    ['Period 2', '2026-01-29', undefined],
-    ['Period 1', '2026-01-01', ['page']],
-    ['Period 2', '2026-01-29', ['page']],
+    ['Period 1', '2026-06-01', undefined],
+    ['Period 2', '2026-06-29', undefined],
+    ['Period 1', '2026-06-01', ['page']],
+    ['Period 2', '2026-06-29', ['page']],
   ])('does not compare when %s (%s) has no rows, dimensions %s', async (name, start, dimensions) => {
     answer = (body) => (body.startDate === start ? undefined : [row(body, 50, 1000, 7.2, body.dimensions)]);
     const args = dimensions ? { dimensions } : {};
@@ -189,8 +189,16 @@ describe('compare_periods with scope generativeAi', () => {
     expect((await call('compare_periods', { ...PERIODS, ...args })).text).toMatch(/Clicks/);
   });
 
+  it('does not compare a period that starts before the data does', async () => {
+    const { text } = await call('compare_periods', { ...ai, period1StartDate: '2026-05-17' });
+    expect(text).toContain('Period 1 starts before generative AI data does (2026-05-18)');
+    expect(text).not.toContain('%');
+    expect((await call('compare_periods', { ...ai, period1StartDate: '2026-05-18' })).text).toContain('+0.00%');
+    expect((await call('compare_periods', { ...PERIODS, period1StartDate: '2026-05-17' })).text).toContain('+0.00%');
+  });
+
   it('sorts pages by absolute click change', async () => {
-    answer = (body) => body.startDate === '2026-01-01'
+    answer = (body) => body.startDate === '2026-06-01'
       ? [row(body, 10, 100, 1, ['small']), row(body, 50, 100, 1, ['big'])]
       : [row(body, 11, 100, 1, ['small']), row(body, 10, 100, 1, ['big'])];
     const { text } = await call('compare_periods', { ...ai, dimensions: ['page'] });
