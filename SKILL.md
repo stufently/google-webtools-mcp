@@ -153,10 +153,12 @@ Bing, Ads, PageSpeed/CrUX — это другие сервисы и другие
 `final`.
 
 **Видимость в ИИ-ответах Google** — `scope: "generativeAi"` в `get_search_analytics` и
-`compare_periods`. Разбивки и фильтры: `page`, `country`, `device`, `date`; с `query` и
-`searchAppearance` тул вернёт ошибку, не обращаясь к API. Колонок позиции и бенчмарка CTR в ответе нет:
+`compare_periods`. Разбивки: `page`, `country`, `device`, `date`; с `query` и `searchAppearance`
+тул вернёт ошибку, не обращаясь к API. Фильтры (по тем же полям) есть только у
+`get_search_analytics`: `compare_periods` параметра `filters` не принимает. Колонок позиции и бенчмарка CTR в ответе нет:
 Google позицию не отдаёт. Долю ИИ считай от такого же вызова без `scope`, CTR вне ИИ —
-от разности (всего минус ИИ). Период без строк значит «данных нет», а не ноль показов.
+от разности (всего минус ИИ). Период без строк значит «данных нет», а не ноль показов:
+`compare_periods` в этом случае сравнения не показывает.
 
 GA4: перед отчётом — `ga4_get_metadata { property_id }`, чтобы не выдумывать
 имена метрик и измерений. Затем `ga4_run_report` (`metrics`, `dimensions`,
@@ -220,7 +222,7 @@ https, версия другого языка) — тогда чинят раз�
 | **Core Web Vitals / Page Experience** | Это не Search Console API: полевые данные живут в CrUX, лабораторные — в PageSpeed Insights. Ни того ни другого в этом сервере нет. |
 | **Indexing API** (просьба переобойти обычную страницу) | В этом сервере его **нет вовсе**. Ни один тул не отправляет URL на переобход. Отдельно: у самого Google Indexing API официально поддерживает только `JobPosting` и `BroadcastEvent`. |
 | **Removals / Links / Page Experience-отчёты** | Не покрыто этим сервером. |
-| **Настройки property, в т.ч. Search generative AI control** | В Search Console API нет посадочного места под настройки свойства ВООБЩЕ: у ресурса `sites` только `get/list/add/delete`, схема `WmxSite` — это `permissionLevel` + `siteUrl`, и всё. Значит и участие сайта в AI Overviews / AI Mode / генеративных фичах Discover программно не читается и не меняется — только вручную в UI, `Settings > Search generative AI` ([справка](https://support.google.com/webmasters/answer/16908024)). Отчёта Generative AI performance в API тоже нет. |
+| **Настройки property, в т.ч. Search generative AI control** | В Search Console API нет посадочного места под настройки свойства ВООБЩЕ: у ресурса `sites` только `get/list/add/delete`, схема `WmxSite` — это `permissionLevel` + `siteUrl`, и всё. Значит и участие сайта в AI Overviews / AI Mode / генеративных фичах Discover программно не читается и не меняется — только вручную в UI, `Settings > Search generative AI` ([справка](https://support.google.com/webmasters/answer/16908024)). Сами показы и клики в ИИ-ответах API отдаёт: `scope: "generativeAi"` (см. выше). |
 | **Google Ads, Bing, Яндекс** | Другие сервисы, другие MCP. |
 
 Если задача упирается в этот список — так и скажи владельцу («в API этого нет» /

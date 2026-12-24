@@ -400,15 +400,21 @@ export function registerPerformanceTools(server: McpServer, api: GscApiClient): 
         ]);
 
         const dims = params.dimensions ?? [];
-        const scopeLimitations = scope
-          ? [
-              GENERATIVE_AI_LIMITATION,
-              ...[response1, response2].flatMap((response, i) =>
-                response.rows.length === 0
-                  ? [`Period ${i + 1} returned no rows: Search Console has no generative AI data for it. Its zeros are placeholders, not measurements.`]
-                  : []),
-            ]
-          : [];
+        const scopeLimitations = scope ? [GENERATIVE_AI_LIMITATION] : [];
+
+        // Search Console answers with no rows for days before it began collecting
+        // this scope. Zeros in their place would read as a
+        // traffic collapse or a breakthrough, so there is no comparison to show.
+        const emptyPeriods = [response1, response2].flatMap((r, i) => (r.rows.length === 0 ? [`Period ${i + 1}`] : []));
+        if (scope && emptyPeriods.length > 0) {
+          const text = formatToolResponse(createToolResponse(
+            '_No comparison: generative AI data is missing for at least one period._',
+            `${emptyPeriods.join(' and ')} returned no rows for ${params.siteUrl}, so there is nothing to compare.${GENERATIVE_AI_NOTE}`,
+            ['Pick later dates, or read a single period with get_search_analytics.'],
+            scopeLimitations,
+          ));
+          return { content: [{ type: 'text' as const, text }] };
+        }
 
         if (dims.length === 0) {
           // Aggregate comparison (no dimensions)

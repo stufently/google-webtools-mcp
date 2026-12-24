@@ -6,10 +6,10 @@ const UNSUPPORTED_DIMENSIONS = ['query', 'searchAppearance'];
 const UNSUPPORTED_SEARCH_TYPES = ['image', 'video', 'news', 'googleNews'];
 
 export const GENERATIVE_AI_LIMITATION =
-  'Scope generativeAi covers AI Overviews and AI Mode only. Search Console reports no position for it and does not break it down by query.';
+  'Scope generativeAi counts generative AI results only: AI Overviews and AI Mode in web search. Search Console reports no position for it and does not break it down by query.';
 
 /** Appended to summaries so the numbers are not taken for the whole of Search. */
-export const GENERATIVE_AI_NOTE = ' Generative AI results only (AI Overviews and AI Mode).';
+export const GENERATIVE_AI_NOTE = ' Generative AI results only.';
 
 /** Filter dimensions are free text, and the API also takes SEARCH_APPEARANCE. */
 function normalize(dimension: string): string {

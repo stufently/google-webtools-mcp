@@ -172,11 +172,21 @@ describe('compare_periods with scope generativeAi', () => {
     expect(text).not.toContain('generative');
   });
 
-  it.each([undefined, ['page']])('says a period without rows is missing data (dimensions %s)', async (dimensions) => {
-    answer = (body) => (body.startDate === '2026-01-01' ? undefined : [row(body, 5, 1000, 7.2, body.dimensions)]);
-    const { text } = await call('compare_periods', { ...ai, ...(dimensions ? { dimensions } : {}) });
-    expect(text).toContain('Period 1 returned no rows');
-    expect(text).not.toContain('Period 2 returned no rows');
+  it.each([
+    ['Period 1', '2026-01-01', undefined],
+    ['Period 2', '2026-01-29', undefined],
+    ['Period 1', '2026-01-01', ['page']],
+    ['Period 2', '2026-01-29', ['page']],
+  ])('does not compare when %s (%s) has no rows, dimensions %s', async (name, start, dimensions) => {
+    answer = (body) => (body.startDate === start ? undefined : [row(body, 50, 1000, 7.2, body.dimensions)]);
+    const args = dimensions ? { dimensions } : {};
+    const { text, isError } = await call('compare_periods', { ...ai, ...args });
+    expect(isError).toBe(false);
+    expect(text).toContain(`${name} returned no rows`);
+    expect(text).not.toMatch(/%|\| 0 \|/);
+
+    // Without the scope the comparison against an empty period stays as it was.
+    expect((await call('compare_periods', { ...PERIODS, ...args })).text).toMatch(/Clicks/);
   });
 
   it('sorts pages by absolute click change', async () => {

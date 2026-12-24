@@ -47,7 +47,7 @@ async function executeSingleQuery(
 ): Promise<SearchAnalyticsResponse>;
 async function executeSingleQuery(
   client: webmasters_v3.Webmasters,
-  request: SearchAnalyticsRequest & Partial<ScopedSearchAnalyticsRequest>,
+  request: SearchAnalyticsRequest | ScopedSearchAnalyticsRequest,
   rateLimiter: RateLimiter,
 ): Promise<ScopedSearchAnalyticsResponse> {
   await rateLimiter.acquire();
@@ -115,7 +115,7 @@ function extractMetadata(
  * Choose the appropriate cache TTL based on whether the queried date range
  * contains recent (potentially still changing) data.
  */
-function chooseTtl(request: SearchAnalyticsRequest): number {
+function chooseTtl(request: { endDate: string }): number {
   // Data within the last 2 days is considered "fresh" and may still update.
   if (isDateFresh(request.endDate, 2)) {
     return CACHE_TTL.ANALYTICS_FRESH;
@@ -149,7 +149,7 @@ export async function querySearchAnalytics(
 ): Promise<SearchAnalyticsResponse>;
 export async function querySearchAnalytics(
   client: webmasters_v3.Webmasters,
-  request: SearchAnalyticsRequest & Partial<ScopedSearchAnalyticsRequest>,
+  request: SearchAnalyticsRequest | ScopedSearchAnalyticsRequest,
   cache: CacheManager,
   rateLimiter: RateLimiter,
 ): Promise<ScopedSearchAnalyticsResponse> {
@@ -169,7 +169,7 @@ export async function querySearchAnalytics(
     if (desiredLimit <= API_MAX_ROW_LIMIT) {
       const result = await executeSingleQuery(
         client,
-        { ...request, rowLimit: desiredLimit },
+        { ...request, scope: request.scope, rowLimit: desiredLimit },
         rateLimiter,
       );
       cache.set(cacheKey, result, chooseTtl(request));
@@ -187,7 +187,7 @@ export async function querySearchAnalytics(
 
       const page = await executeSingleQuery(
         client,
-        { ...request, rowLimit: pageSize, startRow },
+        { ...request, scope: request.scope, rowLimit: pageSize, startRow },
         rateLimiter,
       );
 

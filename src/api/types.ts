@@ -10,6 +10,8 @@ export interface SearchAnalyticsRequest {
   startRow?: number;
   dataState?: 'all' | 'final';
   aggregationType?: 'auto' | 'byPage' | 'byProperty';
+  /** Set through {@link ScopedSearchAnalyticsRequest}, whose rows may lack a position. */
+  scope?: undefined;
 }
 
 /**
@@ -19,9 +21,9 @@ export interface SearchAnalyticsRequest {
 export type SearchAnalyticsScope = 'generativeAi';
 
 /** A request whose scope is decided by the caller; `undefined` means all of Search. */
-export interface ScopedSearchAnalyticsRequest extends SearchAnalyticsRequest {
+export type ScopedSearchAnalyticsRequest = Omit<SearchAnalyticsRequest, 'scope'> & {
   scope: SearchAnalyticsScope | undefined;
-}
+};
 
 export interface DimensionFilterGroup {
   groupType?: 'and';

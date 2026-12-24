@@ -69,11 +69,11 @@ export class GscApiClient {
     request: SearchAnalyticsRequest,
   ): Promise<SearchAnalyticsResponse>;
   async querySearchAnalytics(
-    request: SearchAnalyticsRequest,
+    request: SearchAnalyticsRequest | ScopedSearchAnalyticsRequest,
   ): Promise<ScopedSearchAnalyticsResponse> {
     return querySearchAnalytics(
       this.webmasters,
-      request,
+      { ...request, scope: request.scope },
       this.cache,
       this.rateLimiter,
     );

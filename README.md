@@ -91,7 +91,8 @@ generative AI results; the default, `"overall"`, is all of Search. Break it down
 Google does not report queries, search appearance or an average position for this
 scope. Grouping or filtering by `query` or `searchAppearance`, and a `searchType`
 other than `web` or `discover`, returns an error without calling the API, and the
-position and CTR benchmark columns are left out.
+position and CTR benchmark columns are left out. `compare_periods` shows no comparison
+when one of the periods has no generative AI data, rather than counting it as zero.
 
 ### Opportunities (5)
 
@@ -503,7 +504,7 @@ The bundled `docker-compose.yml` mounts `./credentials` read-only and keeps the 
 
 - Create a GA4 property for example.com with a web stream and give me the measurement id to install.
 - Where are my own pages competing for the same query?
-- Which of my pages show up in AI Overviews, and how many clicks do they get there?
+- Which of my pages show up in AI Overviews and AI Mode, and how many clicks do they get there?
 
 ---
 
