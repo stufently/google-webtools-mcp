@@ -9,7 +9,8 @@ export default defineConfig({
   target: 'node22',
   outDir: 'dist',
   clean: true,
-  dts: true,
+  // Nothing imports this package as a library, and `npm run lint` checks the types.
+  dts: false,
   sourcemap: true,
   splitting: false,
   banner: {
