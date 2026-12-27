@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- `batch_inspect_urls` and `check_indexing_issues` inspect five URLs at a time instead of one.
+- The build no longer emits type declarations, which nothing used: `npm run build` takes 0.8 s instead of 45 s. `npm run lint` still checks the types.
 - Structured data in tool responses is printed as compact JSON without indentation. Every current tool returns Markdown, so their output does not change.
 
 ### Security
@@ -19,6 +21,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- `batch_inspect_urls` lists a URL whose inspection failed under Errors with the reason; one failure used to discard the whole batch.
+- `seo_health_check` gives no grade when no search data could be read. It printed a D, 50/100, made of default scores.
 - Named periods such as `last28d` end on the last complete day Search Console reports. The live API spells the field `firstIncompleteDate` while only the documented `first_incomplete_date` was read, so every window fell back to an assumed three-day lag and could end a day early. Both spellings are accepted.
 - Discover and Google News have no position in Search Console, and it no longer shows as 0. The position and CTR benchmark columns are left out, `seo_health_check` grades only traffic and sitemaps for them or gives no grade when there is no traffic data, and calls that need queries or positions (`get_top_queries`, `find_*`, `analyze_query_landscape`, grouping or filtering by `query`) return an explanatory error before the API is called.
 

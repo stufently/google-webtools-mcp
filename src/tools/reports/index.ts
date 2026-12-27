@@ -665,16 +665,6 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
           });
         }
 
-        // Traffic is all there is to grade without positions; sitemaps alone are no grade.
-        if (!hasPosition && !trafficResult.ok) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `# SEO Health Check\n\nNo grade for **${siteUrl}**, searchType ${type}, ${dateRange28d.startDate} to ${dateRange28d.endDate}.\n\n${trafficResult.error}`,
-            }],
-          };
-        }
-
         // ── Score 2: CTR Efficiency (0-100, weight: 25%) ────────────────
         let ctrScore = 50; // default
         const ctrResult = await safeSection('CTR Efficiency', async () => {
@@ -764,6 +754,17 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             severity: 'medium',
             message: 'Could not analyze position distribution. Ensure query data is available.',
           });
+        }
+
+        // Sitemaps alone are no grade: with no search data the default scores would
+        // print a D for a site nobody measured.
+        if (!trafficResult.ok && !ctrResult.ok && !positionResult.ok) {
+          return {
+            content: [{
+              type: 'text' as const,
+              text: `# SEO Health Check\n\nNo grade for **${siteUrl}**, searchType ${type}, ${dateRange28d.startDate} to ${dateRange28d.endDate}.\n\n${trafficResult.error}`,
+            }],
+          };
         }
 
         // ── Score 4: Sitemap Health (0-100, weight: 20%) ────────────────
