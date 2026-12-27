@@ -76,7 +76,7 @@ export function formatToolResponse<T>(response: ToolResponse<T>): string {
   if (typeof response.data === 'string') {
     parts.push('\n## Data\n' + response.data);
   } else {
-    parts.push('\n## Data\n```json\n' + JSON.stringify(response.data, null, 2) + '\n```');
+    parts.push('\n## Data\n```json\n' + JSON.stringify(response.data) + '\n```');
   }
 
   if (response.recommendations.length > 0) {
