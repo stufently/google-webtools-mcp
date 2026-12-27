@@ -33,7 +33,6 @@ import {
 } from './sitemaps.js';
 import {
   inspectUrl,
-  batchInspectUrls,
   inspectUrlsSettled,
   type InspectionOutcome,
 } from './url-inspection.js';
@@ -179,23 +178,6 @@ export class GscApiClient {
       this.searchconsole,
       siteUrl,
       inspectionUrl,
-      this.cache,
-      this.rateLimiter,
-    );
-  }
-
-  /**
-   * Inspect multiple URLs sequentially (max 50).
-   * Each URL is rate-limited individually.
-   */
-  async batchInspectUrls(
-    siteUrl: string,
-    urls: string[],
-  ): Promise<InspectionResult[]> {
-    return batchInspectUrls(
-      this.searchconsole,
-      siteUrl,
-      urls,
       this.cache,
       this.rateLimiter,
     );

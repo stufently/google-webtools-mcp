@@ -527,19 +527,24 @@ export function registerIndexingTools(server: McpServer, api: GscApiClient): voi
           };
         }
 
-        const results = await api.batchInspectUrls(siteUrl, urls);
+        const outcomes = await api.inspectUrlsSettled(siteUrl, urls);
 
         // Categorize results
         const indexed: { url: string; result: InspectionResult }[] = [];
         const notIndexed: { url: string; result: InspectionResult }[] = [];
-        const errors: { url: string; result: InspectionResult }[] = [];
+        const errors: { url: string; details: string }[] = [];
 
-        for (let i = 0; i < urls.length; i++) {
-          const entry = { url: urls[i]!, result: results[i]! };
-          switch (categorizeResult(results[i]!)) {
-            case 'indexed': indexed.push(entry); break;
-            case 'not_indexed': notIndexed.push(entry); break;
-            case 'error': errors.push(entry); break;
+        for (const outcome of outcomes) {
+          const { url } = outcome;
+          if (!outcome.ok) {
+            errors.push({ url, details: outcome.error });
+            continue;
+          }
+          const { result } = outcome;
+          switch (categorizeResult(result)) {
+            case 'indexed': indexed.push({ url, result }); break;
+            case 'not_indexed': notIndexed.push({ url, result }); break;
+            case 'error': errors.push({ url, details: 'No index status data returned' }); break;
           }
         }
 
@@ -582,8 +587,8 @@ export function registerIndexingTools(server: McpServer, api: GscApiClient): voi
           parts.push('\n### Errors\n');
           parts.push('| URL | Details |');
           parts.push('| --- | --- |');
-          for (const { url } of errors) {
-            parts.push(`| ${cell(url)} | No index status data returned |`);
+          for (const { url, details } of errors) {
+            parts.push(`| ${cell(url)} | ${cell(details)} |`);
           }
         }
 

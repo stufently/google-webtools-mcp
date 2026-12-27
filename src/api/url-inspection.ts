@@ -11,12 +11,15 @@ import { CACHE_TTL } from '../cache/cache-manager.js';
 import { buildInspectionKey } from '../cache/cache-keys.js';
 import type { RateLimiter } from '../utils/rate-limiter.js';
 import { handleApiError } from '../errors/error-handler.js';
-import { GscError, ValidationError } from '../errors/gsc-error.js';
+import { GscError } from '../errors/gsc-error.js';
 import { decodeHtmlEntities } from '../utils/html-entities.js';
 import type { InspectionResult } from './types.js';
 
-/** Maximum URLs accepted by `batchInspectUrls`. */
-const MAX_BATCH_SIZE = 50;
+/**
+ * Inspections in flight at once. One takes 1-3 seconds, so 50 in a row outlast
+ * the timeout of most MCP clients. The quota is 600 a minute per property.
+ */
+const INSPECTION_CONCURRENCY = 5;
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -126,44 +129,6 @@ export async function inspectUrl(
 }
 
 /**
- * Inspect multiple URLs sequentially with rate limiting.
- *
- * The Search Console URL Inspection API does not support batch requests
- * natively, so each URL is inspected individually. A maximum of
- * {@link MAX_BATCH_SIZE} URLs can be inspected in a single call.
- *
- * @throws {ValidationError} if more than 50 URLs are provided.
- */
-export async function batchInspectUrls(
-  client: searchconsole_v1.Searchconsole,
-  siteUrl: string,
-  urls: string[],
-  cache: CacheManager,
-  rateLimiter: RateLimiter,
-): Promise<InspectionResult[]> {
-  if (urls.length > MAX_BATCH_SIZE) {
-    throw new ValidationError(
-      `batchInspectUrls accepts at most ${MAX_BATCH_SIZE} URLs, but ${urls.length} were provided.`,
-      {
-        recoveryHint: `Split the URL list into batches of ${MAX_BATCH_SIZE} or fewer.`,
-        fieldErrors: {
-          urls: [`Must contain at most ${MAX_BATCH_SIZE} entries.`],
-        },
-      },
-    );
-  }
-
-  const results: InspectionResult[] = [];
-
-  for (const url of urls) {
-    const result = await inspectUrl(client, siteUrl, url, cache, rateLimiter);
-    results.push(result);
-  }
-
-  return results;
-}
-
-/**
  * One URL's inspection outcome: either a result or the reason it failed.
  */
 export type InspectionOutcome =
@@ -193,7 +158,7 @@ export function describeInspectionError(error: unknown): string {
  * returns "Internal error encountered" succeeds a minute later. Letting that
  * one failure reject the whole call throws away the other 19 inspections that
  * did succeed, and the caller cannot even tell which URL broke. Here each URL
- * stands or falls on its own.
+ * stands or falls on its own. Outcomes keep the order of `urls`.
  */
 export async function inspectUrlsSettled(
   client: searchconsole_v1.Searchconsole,
@@ -202,16 +167,22 @@ export async function inspectUrlsSettled(
   cache: CacheManager,
   rateLimiter: RateLimiter,
 ): Promise<InspectionOutcome[]> {
-  const outcomes: InspectionOutcome[] = [];
+  const outcomes = new Array<InspectionOutcome>(urls.length);
+  let next = 0;
 
-  for (const url of urls) {
-    try {
-      const result = await inspectUrl(client, siteUrl, url, cache, rateLimiter);
-      outcomes.push({ url, ok: true, result });
-    } catch (error) {
-      outcomes.push({ url, ok: false, error: describeInspectionError(error) });
+  const worker = async (): Promise<void> => {
+    while (next < urls.length) {
+      const index = next++;
+      const url = urls[index]!;
+      try {
+        const result = await inspectUrl(client, siteUrl, url, cache, rateLimiter);
+        outcomes[index] = { url, ok: true, result };
+      } catch (error) {
+        outcomes[index] = { url, ok: false, error: describeInspectionError(error) };
+      }
     }
-  }
+  };
 
+  await Promise.all(Array.from({ length: Math.min(INSPECTION_CONCURRENCY, urls.length) }, worker));
   return outcomes;
 }
