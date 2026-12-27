@@ -518,14 +518,16 @@ export function registerIndexingTools(server: McpServer, api: GscApiClient): voi
       urls: z.array(z.string().url()).min(1).max(50).describe('Array of URLs to inspect (max 50)'),
     },
     readOnly,
-    async ({ siteUrl, urls }) => {
+    async ({ siteUrl, urls: requested }) => {
       try {
-        if (urls.length > 50) {
+        if (requested.length > 50) {
           return {
             content: [{ type: 'text' as const, text: 'Error: Maximum of 50 URLs can be inspected in a single batch.' }],
             isError: true,
           };
         }
+        // Repeats run at the same time and would each spend a request of the daily quota.
+        const urls = [...new Set(requested)];
 
         const outcomes = await api.inspectUrlsSettled(siteUrl, urls);
 

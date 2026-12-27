@@ -616,7 +616,7 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             siteUrl, dateRange28d.startDate, dateRange28d.endDate, type, ['date'], 28,
           ));
 
-          if (!hasPosition && (res.rows.length < 2 || res.rows.every((row) => row.impressions === 0))) {
+          if (res.rows.length < 2 || res.rows.every((row) => row.impressions === 0)) {
             throw new Error(`Search Console has no searchType ${type} trend to read in this window.`);
           }
 
@@ -758,7 +758,8 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
 
         // Sitemaps alone are no grade: with no search data the default scores would
         // print a D for a site nobody measured.
-        if (!trafficResult.ok && !ctrResult.ok && !positionResult.ok) {
+        const hasQueries = [ctrResult, positionResult].some((r) => r.ok && r.data.length > 0);
+        if (!trafficResult.ok && !hasQueries) {
           return {
             content: [{
               type: 'text' as const,

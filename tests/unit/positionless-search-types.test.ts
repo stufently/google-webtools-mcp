@@ -145,7 +145,7 @@ describe.each(['discover', 'googleNews'])('searchType %s has no position', (sear
   });
 });
 
-it.each(['discover', 'googleNews'])('seo_health_check gives no grade when %s has no data', async (searchType) => {
+it.each(['discover', 'googleNews', 'web'])('seo_health_check gives no grade when %s has no data', async (searchType) => {
   empty = true;
   const { text } = await call('seo_health_check', { searchType });
   expect(text).toContain('No grade for **sc-domain:example.com**');
