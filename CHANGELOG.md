@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Structured data in tool responses is printed as compact JSON without indentation. Every current tool returns Markdown, so their output does not change.
+
 ### Security
 
 - 2026-11-29: Update tsup's esbuild dependency to 0.28.2 for GHSA-g7r4-m6w7-qqqr.
