@@ -24,7 +24,12 @@ function fakeGsc(requests: SearchAnalyticsRequest[]): GscApiClient {
     async querySearchAnalytics(request: SearchAnalyticsRequest) {
       requests.push(request);
       const dims = request.dimensions ?? [];
-      const rows = dims.join(',') === 'query,page' || dims.join(',') === 'query' ? [LOW_CTR_ROW] : [];
+      const rows =
+        dims.join(',') === 'query,page'
+          ? [LOW_CTR_ROW]
+          : dims.join(',') === 'query'
+            ? [{ ...LOW_CTR_ROW, keys: ['buy widgets'] }]
+            : [];
       return { rows, responseAggregationType: 'auto' };
     },
     async listSitemaps() {
