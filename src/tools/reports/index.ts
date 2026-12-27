@@ -616,7 +616,7 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             siteUrl, dateRange28d.startDate, dateRange28d.endDate, type, ['date'], 28,
           ));
 
-          if (!hasPosition && (res.rows.length < 2 || res.rows.every((row) => row.impressions === 0))) {
+          if (res.rows.length < 2 || res.rows.every((row) => row.impressions === 0)) {
             throw new Error(`Search Console has no searchType ${type} trend to read in this window.`);
           }
 
@@ -663,16 +663,6 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             severity: 'medium',
             message: 'Could not analyze traffic trends. Ensure search analytics data is available for the last 28 days.',
           });
-        }
-
-        // Traffic is all there is to grade without positions; sitemaps alone are no grade.
-        if (!hasPosition && !trafficResult.ok) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `# SEO Health Check\n\nNo grade for **${siteUrl}**, searchType ${type}, ${dateRange28d.startDate} to ${dateRange28d.endDate}.\n\n${trafficResult.error}`,
-            }],
-          };
         }
 
         // ── Score 2: CTR Efficiency (0-100, weight: 25%) ────────────────
@@ -764,6 +754,18 @@ export function registerReportTools(server: McpServer, api: GscApiClient): void 
             severity: 'medium',
             message: 'Could not analyze position distribution. Ensure query data is available.',
           });
+        }
+
+        // Sitemaps alone are no grade: with no search data the default scores would
+        // print a D for a site nobody measured.
+        const hasQueries = [ctrResult, positionResult].some((r) => r.ok && r.data.length > 0);
+        if (!trafficResult.ok && !hasQueries) {
+          return {
+            content: [{
+              type: 'text' as const,
+              text: `# SEO Health Check\n\nNo grade for **${siteUrl}**, searchType ${type}, ${dateRange28d.startDate} to ${dateRange28d.endDate}.\n\n${trafficResult.error}`,
+            }],
+          };
         }
 
         // ── Score 4: Sitemap Health (0-100, weight: 20%) ────────────────

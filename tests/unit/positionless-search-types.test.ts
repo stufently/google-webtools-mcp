@@ -12,6 +12,7 @@ type Body = { startDate: string; endDate: string; dimensions?: string[]; searchT
 const bodies: Body[] = [];
 let metadata: Record<string, string> | undefined;
 let empty: boolean;
+let down: boolean;
 let client: Client;
 let close: () => Promise<void>;
 
@@ -35,12 +36,14 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T12:00:00Z') });
   bodies.length = 0;
   empty = false;
+  down = false;
   metadata = { firstIncompleteDate: '2026-06-14' };
   const api = new GscApiClient({} as never);
   (api as unknown as { webmasters: unknown }).webmasters = {
     searchanalytics: {
       async query({ requestBody }: { requestBody: Body }) {
         bodies.push(requestBody);
+        if (down && requestBody.dataState !== 'all') throw Object.assign(new Error('backend is down'), { code: 400 });
         return { data: answer(requestBody) };
       },
     },
@@ -142,10 +145,18 @@ describe.each(['discover', 'googleNews'])('searchType %s has no position', (sear
   });
 });
 
-it.each(['discover', 'googleNews'])('seo_health_check gives no grade when %s has no data', async (searchType) => {
+it.each(['discover', 'googleNews', 'web'])('seo_health_check gives no grade when %s has no data', async (searchType) => {
   empty = true;
   const { text } = await call('seo_health_check', { searchType });
   expect(text).toContain('No grade for **sc-domain:example.com**');
+  expect(text).not.toContain('Overall Grade');
+});
+
+it('seo_health_check gives no grade when the search data cannot be read', async () => {
+  down = true;
+  const { text } = await call('seo_health_check', { searchType: 'web' });
+  expect(text).toContain('No grade for **sc-domain:example.com**');
+  expect(text).toContain('backend is down');
   expect(text).not.toContain('Overall Grade');
 });
 

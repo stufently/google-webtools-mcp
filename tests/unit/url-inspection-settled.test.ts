@@ -121,6 +121,29 @@ describe('inspectUrlsSettled', () => {
     expect(outcomes.map((o) => o.url)).toEqual(urls);
   });
 
+  it('runs up to five inspections at once and still answers in order', async () => {
+    const urls = Array.from({ length: 12 }, (_, i) => `https://example.com/p${i}`);
+    const { cache, limiter } = deps();
+    const client = stubClient(new Set());
+    const inspect = client.urlInspection.index.inspect as unknown as (p: unknown) => Promise<unknown>;
+    let running = 0;
+    let peak = 0;
+    (client.urlInspection.index as { inspect: unknown }).inspect = async (params: {
+      requestBody: { inspectionUrl: string };
+    }) => {
+      peak = Math.max(peak, ++running);
+      // Later URLs answer sooner, so completion order differs from input order.
+      await new Promise((resolve) => setTimeout(resolve, 24 - 2 * urls.indexOf(params.requestBody.inspectionUrl)));
+      running--;
+      return inspect(params);
+    };
+
+    const outcomes = await inspectUrlsSettled(client, 'sc-domain:example.com', urls, cache, limiter);
+
+    expect(peak).toBe(5);
+    expect(outcomes.map((o) => o.url)).toEqual(urls);
+  });
+
   it('decodes the HTML entities Google bakes into display strings', async () => {
     const { cache, limiter } = deps();
 

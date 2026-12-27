@@ -18,13 +18,18 @@ const LOW_CTR_ROW: SearchAnalyticsRow = {
   position: 2,
 };
 
-// Answers query+page requests with LOW_CTR_ROW and everything else with no rows.
+// Answers query and query+page requests with LOW_CTR_ROW and everything else with no rows.
 function fakeGsc(requests: SearchAnalyticsRequest[]): GscApiClient {
   return {
     async querySearchAnalytics(request: SearchAnalyticsRequest) {
       requests.push(request);
       const dims = request.dimensions ?? [];
-      const rows = dims.length === 2 && dims[0] === 'query' && dims[1] === 'page' ? [LOW_CTR_ROW] : [];
+      const rows =
+        dims.join(',') === 'query,page'
+          ? [LOW_CTR_ROW]
+          : dims.join(',') === 'query'
+            ? [{ ...LOW_CTR_ROW, keys: ['buy widgets'] }]
+            : [];
       return { rows, responseAggregationType: 'auto' };
     },
     async listSitemaps() {
